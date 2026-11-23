@@ -36,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,6 +52,7 @@ import uk.co.siland.culvery.core.plugin.test.FakeUserActivity
 import uk.co.siland.culvery.core.ui.test.assertClickablesHaveRoleAndLabel
 import uk.co.siland.culvery.core.ui.CulveryTheme
 import uk.co.siland.culvery.core.ui.HhSheet
+import uk.co.siland.culvery.core.ui.HhTextField
 import uk.co.siland.culvery.core.ui.KeepsToastsAbove
 import uk.co.siland.culvery.shell.OverlayState
 import uk.co.siland.culvery.shell.ToastMessage
@@ -451,5 +453,34 @@ class OverlayLayersTest {
         assertThat(undone).isEqualTo(1)
         compose.onNodeWithTag("toast").assertDoesNotExist()
         compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    /** Fails if typing into a field, on the shell or in a sheet, doesn't count as a touch, or a field's text set in code does. */
+    @Test
+    fun typingCountsAsATouchAndTextSetInCodeDoesNot() {
+        var box by mutableStateOf("")
+        var note by mutableStateOf("")
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                ShellLayers(
+                    overlay = overlay, toast = null, onToastHidden = {}, pinShowing = false, pinPad = {},
+                    activity = activity, onTouch = activity::touch,
+                ) { HhTextField(box, { box = it }, "Add", "Add", "box") }
+            }
+        }
+        compose.onNodeWithTag("box").performTextInput("Milk")
+        compose.waitForIdle()
+        val afterTyping = activity.touches.value
+        assertThat(afterTyping).isGreaterThan(0L)
+
+        compose.runOnIdle { box = "" }
+        compose.waitForIdle()
+        assertThat(activity.touches.value).isEqualTo(afterTyping)
+
+        compose.runOnIdle { overlay.show { HhTextField(note, { note = it }, "Note", "Note", "note") } }
+        compose.onNodeWithTag("note").performTextInput("Bread")
+        compose.waitForIdle()
+        assertThat(activity.touches.value).isGreaterThan(afterTyping)
+        assertThat(note).isEqualTo("Bread")
     }
 }

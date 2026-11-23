@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -299,6 +300,9 @@ const val FIND_OUT_WHY = "find out why"
 const val CHOSEN = "chosen"
 const val NOT_CHOSEN = "not chosen"
 
+/** Told of each change a person makes to a field's text; the shell counts it as a touch. A change made in code is not told. */
+val LocalTyped = staticCompositionLocalOf<() -> Unit> { {} }
+
 /**
  * 64 dp, `surf`, 22 sp / 600, one line; [placeholder] while empty; the keyboard's Done (or Search, as [imeAction]) calls
  * [onDone] and never saves, and leaves the field's focus unless [clearsFocusOnDone] is false (a field for the next entry);
@@ -328,6 +332,7 @@ fun HhTextField(
 ) {
     val c = Culvery.colors
     val focusManager = LocalFocusManager.current
+    val typed = LocalTyped.current
     var focused by remember { mutableStateOf(false) }
     val ring = if (error != null) c.danger else if (focused) c.accent else null
     val shape = RoundedCornerShape(ControlTokens.fieldRadius)
@@ -336,7 +341,10 @@ fun HhTextField(
     Column(verticalArrangement = Arrangement.spacedBy(ControlTokens.fieldErrorTop), modifier = Modifier.bringIntoViewRequester(bringIntoView)) {
         BasicTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = {
+                typed()
+                onValueChange(it)
+            },
             singleLine = true,
             readOnly = readOnly,
             textStyle = ControlType.field.copy(color = c.ink),

@@ -74,6 +74,7 @@ import uk.co.siland.culvery.core.household.PersonId
 import uk.co.siland.culvery.core.ui.DarkColors
 import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.LocalToastClearance
+import uk.co.siland.culvery.core.ui.LocalTyped
 import uk.co.siland.culvery.core.ui.ToastClearance
 import uk.co.siland.culvery.core.ui.test.TouchModeRule
 import uk.co.siland.culvery.core.ui.test.assertClickablesHaveRoleAndLabel
@@ -824,6 +825,24 @@ class EventEditorScreenTest {
 
     private companion object {
         val KEYBOARD = 320.dp
+    }
+
+    /** Fails if typing the event's name isn't told to the shell as a touch, or a name set in code is. */
+    @Test
+    fun typingTheNameIsToldAndANameSetInCodeIsNot() {
+        var typed = 0
+        use(editorForm(), null, null)
+        compose.setContent {
+            CompositionLocalProvider(LocalTyped provides { typed++ }) { ShowEditor(form, flow) }
+        }
+        compose.onNodeWithTag("editor_title").performTextInput("Swim")
+        compose.waitForIdle()
+        val afterTyping = typed
+        assertThat(afterTyping).isGreaterThan(0)
+
+        compose.runOnIdle { form.updateTitle("Swimming") }
+        compose.waitForIdle()
+        assertThat(typed).isEqualTo(afterTyping)
     }
 }
 

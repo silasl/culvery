@@ -83,6 +83,7 @@ import uk.co.siland.culvery.core.ui.HhIcon
 import uk.co.siland.culvery.core.ui.HhSwitchRow
 import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.KeepsToastsAbove
+import uk.co.siland.culvery.core.ui.LocalTyped
 import uk.co.siland.culvery.core.ui.clockText
 
 /** A save that failed: where it was going ([service]) and why ([problem]); the card says both. */
@@ -359,9 +360,13 @@ private fun TopBar(heading: String, context: String, onClose: () -> Unit) {
 private fun TitleField(form: EditorForm, focus: FocusRequester, focused: Boolean, readOnly: Boolean, onFocus: (Boolean) -> Unit, onNext: () -> Unit) {
     val c = Culvery.colors
     val shape = RoundedCornerShape(EditorDimens.fieldRadius)
+    val typed = LocalTyped.current
     BasicTextField(
         value = form.title,
-        onValueChange = { form.updateTitle(it) },
+        onValueChange = {
+            typed()
+            form.updateTitle(it)
+        },
         singleLine = true,
         readOnly = readOnly,
         textStyle = CalendarType.editorField.copy(color = c.ink),

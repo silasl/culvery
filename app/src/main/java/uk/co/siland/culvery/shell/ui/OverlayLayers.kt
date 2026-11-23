@@ -45,6 +45,7 @@ import uk.co.siland.culvery.core.ui.Culvery
 import uk.co.siland.culvery.core.ui.HhToast
 import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.LocalToastClearance
+import uk.co.siland.culvery.core.ui.LocalTyped
 import uk.co.siland.culvery.core.ui.ToastClearance
 import uk.co.siland.culvery.core.ui.ShellTokens
 import uk.co.siland.culvery.core.ui.toastMillis
@@ -61,7 +62,8 @@ internal const val SHEET_CLOSING = "This closes in 20 seconds. Touch the screen 
  * The layers need a parent with its own graphics layer: removing a node redraws only its nearest layered ancestor,
  * and the composition root has none, so a layer closed with no other animation running (a scrim tap, a toast timing
  * out) would get a layout pass but no new frame and stay on screen. Every finger down on the shell, a sheet or the PIN
- * pad goes to [onTouch] before anything handles it; one on the alert doesn't (5 §5.1). The session hears of it from
+ * pad goes to [onTouch] before anything handles it, and so does each change typed into a field ([LocalTyped]); one on
+ * the alert doesn't (5 §5.1). The session hears of it from
  * [UserActivity] a moment later.
  * While a sheet, the PIN pad or [alert] shows, what it covers is hidden from TalkBack; the toasts never are. While [sleeping], the
  * shell, the sheet and the alert are hidden too, and no toast is drawn: it waits for the screen to wake. Going to sleep
@@ -100,7 +102,8 @@ fun ShellLayers(
             keyboard?.hide()
         }
     }
-    CompositionLocalProvider(LocalToastClearance provides clearance) {
+    val typed = remember { { touched() } }
+    CompositionLocalProvider(LocalToastClearance provides clearance, LocalTyped provides typed) {
         Box(Modifier.fillMaxSize().graphicsLayer {}) {
             Box(Modifier.fillMaxSize().countsTouches { touched() }) {
                 // A TalkBack double-tap is an action, not a touch, so a scrim can't stop it: what is covered leaves the tree.
