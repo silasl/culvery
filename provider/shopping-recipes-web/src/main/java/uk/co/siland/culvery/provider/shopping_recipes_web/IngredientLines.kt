@@ -3,7 +3,7 @@ package uk.co.siland.culvery.provider.shopping_recipes_web
 import uk.co.siland.culvery.capability.shopping.recipes.Aside
 import uk.co.siland.culvery.capability.shopping.recipes.ReadIngredient
 
-private const val NUMBER = """(?:\d+\s?[½¼¾⅓⅔]|\d+/\d+|\d+(?:\.\d+)?|[½¼¾⅓⅔])"""
+private const val NUMBER = """(?:\d+\s\d+/\d+|\d+\s?[½¼¾⅓⅔]|\d+/\d+|\d+(?:\.\d+)?|[½¼¾⅓⅔])"""
 private const val QUANTITY = """$NUMBER(?:\s?[-–]\s?$NUMBER)?"""
 private const val END = """(?![a-z])"""
 
@@ -11,7 +11,7 @@ private val PHRASE = Regex("""^(good shake|pinch|handful|splash|knob) of\s+""", 
 private val COUNT = Regex("""^$QUANTITY(?:\s?[x×]\s?$QUANTITY)?""", RegexOption.IGNORE_CASE)
 private val SYMBOL = Regex("""^\s?(?:kg|mg|g|ml|cl|l|fl\s?oz|oz|lbs?|cm)$END""", RegexOption.IGNORE_CASE)
 private val IMPERIAL = Regex("""^\s*/\s*(?:$NUMBER\s?(?:fl\s?oz|oz|lbs?|pints?|in)$END\s*)+""", RegexOption.IGNORE_CASE)
-private val SIZE = Regex("""^\s*(?:small|medium|large|level|heaped)$END""", RegexOption.IGNORE_CASE)
+private val SIZE = Regex("""^\s*(?:small|medium|large|level|heaped)(?:-sized)?$END""", RegexOption.IGNORE_CASE)
 private val WORD = Regex(
     """^\s*(?:tsp|tbsp|teaspoons?|tablespoons?|cups?|pints?|litres?|bunch(?:es)?|tins?|cans?|packs?|packets?|jars?|""" +
         """cloves?|sticks?|sprigs?|pinch(?:es)?|handfuls?|knobs?|slices?)$END""",
@@ -30,7 +30,8 @@ private val JOINED = Regex("""\s(?:or|and)\s""", RegexOption.IGNORE_CASE)
 private val TO_SERVE = Regex(""",?\s*to serve$""", RegexOption.IGNORE_CASE)
 
 internal fun readLine(line: String): ReadIngredient {
-    val whole = line.trim()
+    // A page's &nbsp; arrives as U+00A0, which no \s here matches.
+    val whole = line.replace('\u00A0', ' ').trim()
     val aside = if (whole.contains("(optional)", ignoreCase = true)) Aside.OPTIONAL else null
     if (TO_SERVE.containsMatchIn(whole)) {
         return ReadIngredient(whole.replace(TO_SERVE, "").capitalised(), "", Aside.TO_SERVE)

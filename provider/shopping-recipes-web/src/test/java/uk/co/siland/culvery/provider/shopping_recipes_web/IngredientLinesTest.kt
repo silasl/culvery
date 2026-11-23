@@ -36,6 +36,9 @@ class IngredientLinesTest {
         "1 onion chopped" to ReadIngredient("Onion", "1"),
         "1 chicken breast cut into strips" to ReadIngredient("Chicken breast", "1"),
         "300g potatoes peeled and cut into chunks" to ReadIngredient("Potatoes", "300g"),
+        "1 1/2 tsp ground cumin" to ReadIngredient("Ground cumin", "1 1/2 tsp"),
+        "1\u00A0tbsp\u00A0olive oil" to ReadIngredient("Olive oil", "1 tbsp"),
+        "1 medium-sized onion" to ReadIngredient("Onion", "1 medium-sized"),
     )
 
     @Test fun eachLineGivesItsNameAndAmount() = lines.forEach { (line, expected) -> assertEquals(line, expected, readLine(line)) }
