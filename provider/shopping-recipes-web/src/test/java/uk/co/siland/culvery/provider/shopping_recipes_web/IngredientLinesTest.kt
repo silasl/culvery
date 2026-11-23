@@ -27,6 +27,15 @@ class IngredientLinesTest {
         "1 cinnamon stick or ½ tsp ground cinnamon" to ReadIngredient("1 cinnamon stick or ½ tsp ground cinnamon", ""),
         "lime wedges, rice and soured cream, to serve" to ReadIngredient("Lime wedges, rice and soured cream", "", Aside.TO_SERVE),
         "1sprig fresh rosemary" to ReadIngredient("Fresh rosemary", "1 sprig"),
+        "1 tbsp finely chopped parsley" to ReadIngredient("Finely chopped parsley", "1 tbsp"),
+        "3 tbsp freshly chopped coriander" to ReadIngredient("Freshly chopped coriander", "3 tbsp"),
+        "1 tbsp roughly chopped fresh parsley" to ReadIngredient("Roughly chopped fresh parsley", "1 tbsp"),
+        "500g lean minced beef" to ReadIngredient("Lean minced beef", "500g"),
+        "400g ripe peeled tomatoes" to ReadIngredient("Ripe peeled tomatoes", "400g"),
+        "2 carrots peeled and finely diced" to ReadIngredient("Carrots", "2"),
+        "1 onion chopped" to ReadIngredient("Onion", "1"),
+        "1 chicken breast cut into strips" to ReadIngredient("Chicken breast", "1"),
+        "300g potatoes peeled and cut into chunks" to ReadIngredient("Potatoes", "300g"),
     )
 
     @Test fun eachLineGivesItsNameAndAmount() = lines.forEach { (line, expected) -> assertEquals(line, expected, readLine(line)) }

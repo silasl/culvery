@@ -68,6 +68,21 @@ class RecipePagesTest {
     }
 
     @Test
+    fun aBlankLineAmongRealOnesIsLeftOut() {
+        val html = blocks("""{"@type": "Recipe", "name": "Leek tart", "recipeIngredient": ["2 leeks", "  ", "", "1 egg"]}""")
+
+        assertThat(recipesIn(html).single().ingredients)
+            .containsExactly(ReadIngredient("Leeks", "2"), ReadIngredient("Egg", "1")).inOrder()
+    }
+
+    @Test
+    fun aRecipeOfOnlyBlankLinesIsLeftOut() {
+        val html = blocks("""{"@type": "Recipe", "name": "Empty pie", "recipeIngredient": [" ", ""]}""")
+
+        assertThat(recipesIn(html)).isEmpty()
+    }
+
+    @Test
     fun aNumberYieldIsRead() {
         val html = blocks("""{"@type": "Recipe", "name": "Radish pickle", "recipeYield": 5, "recipeIngredient": ["10 radishes"]}""")
 

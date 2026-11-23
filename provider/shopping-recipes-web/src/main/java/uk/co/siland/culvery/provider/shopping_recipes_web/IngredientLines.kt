@@ -18,10 +18,13 @@ private val WORD = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val OF = Regex("""^\s*of\s+""", RegexOption.IGNORE_CASE)
-private val CUT = Regex(
-    """[,(]|\s(?:chopped|sliced|cut into|finely|roughly|thinly|thickly|peeled|drained|grated|diced|crushed|halved|torn|minced)\b""",
-    RegexOption.IGNORE_CASE,
+private val ASIDE_MARK = Regex("""[,(]""")
+private val PREPARATION = setOf(
+    "chopped", "sliced", "cut", "finely", "roughly", "thinly", "thickly", "peeled",
+    "drained", "grated", "diced", "crushed", "halved", "torn", "minced",
 )
+private val PREPARATION_START = Regex("""\s(?:${PREPARATION.joinToString("|")})\b""", RegexOption.IGNORE_CASE)
+private val TAIL_START = setOf("into", "in", "to", "for")
 private val JOINED = Regex("""\s(?:or|and)\s""", RegexOption.IGNORE_CASE)
 private val TO_SERVE = Regex(""",?\s*to serve$""", RegexOption.IGNORE_CASE)
 
@@ -32,7 +35,7 @@ internal fun readLine(line: String): ReadIngredient {
         return ReadIngredient(whole.replace(TO_SERVE, "").capitalised(), "", Aside.TO_SERVE)
     }
     val (amount, rest) = takeAmount(whole)
-    val name = CUT.find(rest)?.let { rest.substring(0, it.range.first) }?.trim() ?: rest
+    val name = cut(rest)
     if (name.isEmpty() || JOINED.containsMatchIn(name)) return ReadIngredient(whole.capitalised(), "", aside)
     return ReadIngredient(name.capitalised(), amount, aside)
 }
@@ -55,6 +58,21 @@ private fun takeAmount(line: String): Pair<String, String> {
         }
     }
     return amount.toString() to rest.trim().replace(OF, "")
+}
+
+/** [rest] up to its first comma or bracket, less a trailing preparation phrase; a preparation word before the food stays. */
+private fun cut(rest: String): String {
+    val head = ASIDE_MARK.find(rest)?.let { rest.substring(0, it.range.first) } ?: rest
+    val start = PREPARATION_START.findAll(head).firstOrNull { isPreparation(head.substring(it.range.first)) }
+    return (start?.let { head.substring(0, it.range.first) } ?: head).trim()
+}
+
+private fun isPreparation(tail: String): Boolean {
+    for (word in tail.trim().lowercase().split(Regex("""\s+"""))) {
+        if (word in TAIL_START) return true
+        if (word !in PREPARATION && !word.endsWith("ly") && word != "and" && word != "or") return false
+    }
+    return true
 }
 
 private fun String.capitalised() = replaceFirstChar { it.uppercaseChar() }

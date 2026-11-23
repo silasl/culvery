@@ -38,6 +38,7 @@ private fun JsonObject.isRecipe(): Boolean = when (val type = this["@type"]) {
 private fun recipe(json: JsonObject): PageRecipe? {
     val ingredients = (json["recipeIngredient"] as? JsonArray).orEmpty()
         .mapNotNull { it.text() }
+        .filter { it.isNotBlank() }
         .map { readLine(it) }
     if (ingredients.isEmpty()) return null
     val yieldValue = json["recipeYield"].let { if (it is JsonArray) it.firstOrNull() else it }
