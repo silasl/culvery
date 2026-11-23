@@ -168,7 +168,7 @@ private fun Problem(detail: RecipeDetail, service: String, onTryAgain: () -> Uni
     }
 }
 
-/** The host's recipe screen until the recipe goes; To buy starts ticked, and Add runs on [scope], which outlives the screen. */
+/** The host's recipe screen until the recipe goes; To buy starts ticked, and Add runs on [scope], which outlives the screen, then [onAdded]. */
 @Composable
 internal fun RecipeScreenHost(
     id: String,
@@ -179,6 +179,7 @@ internal fun RecipeScreenHost(
     service: String,
     scope: CoroutineScope,
     onGone: () -> Unit,
+    onAdded: () -> Unit,
     onClose: () -> Unit,
 ) {
     var detail by remember(id) { mutableStateOf<RecipeDetail?>(null) }
@@ -205,7 +206,7 @@ internal fun RecipeScreenHost(
                 when (val result = actions.addFromRecipe(names)) {
                     is RecipeAdd.Added -> {
                         toaster.show(if (result.count == 0) ALREADY_ON_LIST else addedFrom(result.count, shown.title))
-                        onClose()
+                        onAdded()
                     }
                     RecipeAdd.Full -> {
                         toaster.show(listFull(service), urgent = true)

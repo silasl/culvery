@@ -442,7 +442,8 @@ internal fun ShoppingTabHost(
             RecipeScreenHost(
                 now.id, recipes, actions, intake, toaster, shown.service, scope,
                 onGone = { showing = Showing.Recipes },
-                onClose = { showing = Showing.Tab },
+                onAdded = { showing = Showing.Tab },
+                onClose = { showing = Showing.Recipes },
             )
             return
         }

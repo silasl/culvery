@@ -151,6 +151,20 @@ class RecipesTest {
     }
 
     @Test
+    fun closeOnARecipeReturnsToTheList() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+
+        compose.onNodeWithTag("recipe_close").performClick()
+        waitForTag("recipes_list")
+        assertThat(exists("recipe_screen")).isFalse()
+        assertThat(exists("shopping_field")).isFalse()
+        assertThat(rig.toasts.messages).isEmpty()
+    }
+
+    @Test
     fun toBuyStartsTickedAndCupboardUnticked() {
         val rig = rig()
         rig.recipe("Chilli", CHILLI)
