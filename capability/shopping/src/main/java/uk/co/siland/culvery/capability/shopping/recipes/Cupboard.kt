@@ -40,10 +40,11 @@ fun noteFrom(link: String, recipe: PageRecipe, keys: Set<String>): RecipeNote {
 }
 
 private val SERVES_NUMBER = Regex("""\d+(?:\s*[-–]\s*\d+)?""")
+private val SPACES = Regex("""\s+""")
 
 // Only a line parseNote reads back as the serves line, so a yield is never taken for an ingredient.
 private fun servesLine(yield: String): String? {
-    val text = yield.replace(Regex("""\s+"""), " ").trim()
+    val text = yield.replace(SPACES, " ").trim()
     if (SERVES.containsMatchIn(text)) return text
     return SERVES_NUMBER.find(text)?.let { "Serves ${it.value}" }
 }
