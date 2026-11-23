@@ -58,5 +58,5 @@ internal class ConnectionsRig(
     files: RecipeFiles = RecipeFiles({ null }, Dispatchers.Unconfined),
 ) {
     val loop = ShoppingDrainLoop(rig.sync::drain, { rig.clock.nowMillis() }, scope)
-    val connections = ShoppingConnections(rig.store, providers, setOf(rig.provider), rig.recipes, files, rig.sync, rig.lock, loop, rig.learning, access, toasts, rig.clock, scope)
+    val connections = ShoppingConnections(rig.store, providers, setOf(rig.provider), rig.recipes, files, rig.sync, rig.lock, loop, rig.learning, access, toasts, scope)
 }

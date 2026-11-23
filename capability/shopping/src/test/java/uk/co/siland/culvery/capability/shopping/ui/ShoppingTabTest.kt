@@ -554,7 +554,7 @@ internal class UiRig(readsRecipes: Boolean = true) {
     val recipesView = RecipesView(recipes, intake, view)
     val access = FakeAccess()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
-    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toasts, clock, scope)
+    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toasts, scope)
 
     init {
         runBlocking { store.connect(Connection("c1", SAMPLE_DESCRIPTOR.id, "the sample list", emptyMap())) }

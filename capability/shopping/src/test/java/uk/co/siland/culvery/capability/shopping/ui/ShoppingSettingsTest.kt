@@ -505,7 +505,7 @@ internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean, files: Re
     val toasts = ToastLog()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
     val loop = ShoppingDrainLoop(sync, clock, scope)
-    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), files, sync, lock, loop, learning, access, toasts, clock, scope)
+    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), files, sync, lock, loop, learning, access, toasts, scope)
     val householdClock = HouseholdClock(flowOf(ZoneOffset.UTC), clock, scope, ticks = emptyFlow())
 
     /** Takes the shopping lock until [release] completes, so a write that needs it waits. */

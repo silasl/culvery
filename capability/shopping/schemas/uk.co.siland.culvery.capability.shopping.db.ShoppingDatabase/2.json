@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "1175ea218b97111ac2b98cbd76f91838",
+    "identityHash": "fd6396d35ed3335bf9a7f53b664f1359",
     "entities": [
       {
         "tableName": "shopping_connection",
@@ -308,7 +308,7 @@
       },
       {
         "tableName": "recipe_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slot` INTEGER NOT NULL, `listGone` INTEGER NOT NULL, `lastReadMillis` INTEGER, PRIMARY KEY(`slot`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slot` INTEGER NOT NULL, `listGone` INTEGER NOT NULL, PRIMARY KEY(`slot`))",
         "fields": [
           {
             "fieldPath": "slot",
@@ -321,11 +321,6 @@
             "columnName": "listGone",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "lastReadMillis",
-            "columnName": "lastReadMillis",
-            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -338,7 +333,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1175ea218b97111ac2b98cbd76f91838')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fd6396d35ed3335bf9a7f53b664f1359')"
     ]
   }
 }

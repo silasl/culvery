@@ -101,7 +101,6 @@ data class RecipeFailureEntity(
 data class RecipeStateEntity(
     @PrimaryKey val slot: Int = 0,
     val listGone: Boolean,
-    val lastReadMillis: Long?,
 )
 
 @Dao

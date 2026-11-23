@@ -15,8 +15,7 @@ val SHOPPING_MIGRATION_1_2 = object : Migration(1, 2) {
                 "`atMillis` INTEGER NOT NULL, `changedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         )
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `recipe_state` (`slot` INTEGER NOT NULL, `listGone` INTEGER NOT NULL, " +
-                "`lastReadMillis` INTEGER, PRIMARY KEY(`slot`))",
+            "CREATE TABLE IF NOT EXISTS `recipe_state` (`slot` INTEGER NOT NULL, `listGone` INTEGER NOT NULL, PRIMARY KEY(`slot`))",
         )
     }
 }

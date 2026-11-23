@@ -25,7 +25,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
     suspend fun recipesNow(): List<RecipeTask> = dao.recipesNow().map { it.toTask() }
 
     /** Replaces the copy only when it differs (as `ShoppingStore.saveRead`), clears listGone, and drops failures whose task is gone or has changed. */
-    suspend fun saveRead(recipes: List<RecipeTask>, atMillis: Long) = db.withTransaction {
+    suspend fun saveRead(recipes: List<RecipeTask>) = db.withTransaction {
         if (recipesNow() != recipes) {
             dao.deleteRecipes()
             dao.insertRecipes(
@@ -36,8 +36,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
         for (failure in dao.failuresNow()) {
             if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
         }
-        val state = dao.stateNow()
-        if (state == null || state.listGone) dao.putState(RecipeStateEntity(listGone = false, lastReadMillis = atMillis))
+        if (dao.stateNow()?.listGone == true) dao.putState(RecipeStateEntity(listGone = false))
     }
 
     /** One task written or added by the wall: kept in place, or put last. */
@@ -59,9 +58,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 
     val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }.distinctUntilChanged()
 
-    suspend fun setListGone() = db.withTransaction {
-        dao.putState(RecipeStateEntity(listGone = true, lastReadMillis = dao.stateNow()?.lastReadMillis))
-    }
+    suspend fun setListGone() = dao.putState(RecipeStateEntity(listGone = true))
 }
 
 private fun RecipeEntity.toTask() = RecipeTask(id, title, note, Instant.ofEpochMilli(changedAtMillis))

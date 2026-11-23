@@ -98,7 +98,7 @@ class RecipeIntake @Inject constructor(
     private suspend fun keepRead(connectionId: String, entries: Map<String, String>, recipes: List<RecipeTask>): Connection? =
         guarded(connectionId) { stored ->
             val conn = shopping.mergeConfig(stored, entries)
-            this.recipes.saveRead(recipes, clock.nowMillis())
+            this.recipes.saveRead(recipes)
             Log.i(TAG, "read ${recipes.size}")
             conn
         }

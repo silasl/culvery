@@ -49,7 +49,6 @@ class RecipesViewTest : ShoppingTestBase() {
                 task("r4", "Flapjack", "https://example.com/flapjack"),
                 task("r5", "Toast", ""),
             ),
-            0,
         )
         w.rig.recipes.failed("r3", PageFailure.CANT_REACH, changed.toEpochMilli(), 0)
         w.rig.recipes.failed("r4", PageFailure.NO_RECIPE, changed.toEpochMilli(), 0)
@@ -78,7 +77,6 @@ class RecipesViewTest : ShoppingTestBase() {
                 task("r2", " ", "https://www.example.com/lentil-soup"),
                 task("r3", "Fish pie", "https://www.example.com/fish-pie"),
             ),
-            0,
         )
 
         val rows = w.view.state.first { it.rows.size == 3 }.rows
@@ -93,7 +91,6 @@ class RecipesViewTest : ShoppingTestBase() {
         w.rig.onTheList("CRÈME FRAÎCHE")
         w.rig.recipes.saveRead(
             listOf(task("r1", "Bean stew", "https://example.com/bean-stew\nServes 4\n\nButter beans (2 tins)\nCrème fraîche (200ml)\n\nCupboard:\nOlive oil")),
-            0,
         )
 
         val detail = w.view.detail("r1").first { it?.toBuy?.any { line -> line.onList } == true }!!
@@ -111,7 +108,7 @@ class RecipesViewTest : ShoppingTestBase() {
     fun aTickedOffItemIsNotOnList() = runTest {
         val w = wired()
         w.rig.onTheList("Butter beans")
-        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")), 0)
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")))
         w.view.detail("r1").first { it?.toBuy?.single()?.onList == true }
 
         w.actions.tick(w.rig.store.itemsNow().single().let { ShownItem(it.id, it.text, ticked = false, queued = false) })
@@ -137,10 +134,10 @@ class RecipesViewTest : ShoppingTestBase() {
     @Test
     fun theDetailGoesNullWhenTheRecipeGoes() = runTest {
         val w = wired()
-        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")), 0)
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")))
         assertThat(w.view.detail("r1").first()).isNotNull()
 
-        w.rig.recipes.saveRead(emptyList(), 0)
+        w.rig.recipes.saveRead(emptyList())
 
         assertThat(w.view.detail("r1").first()).isNull()
     }

@@ -397,7 +397,7 @@ class ShellScreenshotTest {
             learning = learning,
             checks = checks,
             focus = ShoppingFocus(),
-            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toaster, wall, shoppingScope),
+            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toaster, shoppingScope),
             recipes = RecipesView(recipes, intake, view),
             intake = intake,
             toaster = toaster,

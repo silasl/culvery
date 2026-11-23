@@ -18,7 +18,6 @@ import uk.co.siland.culvery.core.plugin.ApplicationScope
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.plugin.UnreachableException
-import uk.co.siland.culvery.core.plugin.WallClock
 import uk.co.siland.culvery.core.plugin.attempt
 import uk.co.siland.culvery.core.plugin.couldNotConnect
 import uk.co.siland.culvery.core.plugin.textKey
@@ -42,7 +41,6 @@ class ShoppingConnections @Inject constructor(
     private val learning: ShoppingLearning,
     private val access: AccessControl,
     private val toaster: Toaster,
-    private val clock: WallClock,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     /** The one provider Settings offers: the debug sample when one is bound, else the first (10 §5, ruling 24). */
@@ -97,7 +95,7 @@ class ShoppingConnections @Inject constructor(
             lock.withLock {
                 val now = store.connectionNow(stored.connection.id) ?: return@withLock false
                 store.mergeConfig(now, entries)
-                recipes.saveRead(emptyList(), clock.nowMillis())
+                recipes.saveRead(emptyList())
                 true
             }
         }
