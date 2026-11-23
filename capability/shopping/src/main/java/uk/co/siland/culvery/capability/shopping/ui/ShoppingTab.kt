@@ -355,7 +355,8 @@ internal fun TickRow(
             textDecoration = if (struck) TextDecoration.LineThrough else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = detail == null),
+            // Beside a detail the name is measured first, so a long amount is the one cut short.
+            modifier = if (detail == null) Modifier.weight(1f) else Modifier,
         )
         if (detail != null) {
             Text(
@@ -364,7 +365,7 @@ internal fun TickRow(
                 color = c.mute,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (stateWords != null) Modifier.shownNotSpoken() else Modifier,
+                modifier = Modifier.weight(1f, fill = false).then(if (stateWords != null) Modifier.shownNotSpoken() else Modifier),
             )
         }
     }
