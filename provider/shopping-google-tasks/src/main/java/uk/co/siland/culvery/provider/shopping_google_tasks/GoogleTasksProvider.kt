@@ -101,7 +101,7 @@ class GoogleTasksProvider @Inject constructor(
     override suspend fun items(conn: Connection): List<ShoppingItem> {
         val account = accountOf(conn)
         val query = mapOf("showCompleted" to "false", "showHidden" to "false", "maxResults" to PAGE_SIZE, "fields" to OPEN_FIELDS)
-        val open = readTasks(account, storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE), SHOPPING_LIST_TITLE, TasksCall.TASKS_LIST, query)
+        val open = readTasks(account, shoppingList(conn), SHOPPING_LIST_TITLE, TasksCall.TASKS_LIST, query)
         return inGoogleOrder(open).mapNotNull { task -> task.toItem(task.updated) }
     }
 
@@ -114,7 +114,7 @@ class GoogleTasksProvider @Inject constructor(
             "maxResults" to PAGE_SIZE,
             "fields" to HISTORY_FIELDS,
         )
-        return readTasks(account, storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE), SHOPPING_LIST_TITLE, TasksCall.TASKS_HISTORY, query)
+        return readTasks(account, shoppingList(conn), SHOPPING_LIST_TITLE, TasksCall.TASKS_HISTORY, query)
             .filter { it.status == "completed" }
             .mapNotNull { task -> task.toItem(task.completed) }
     }
@@ -122,16 +122,16 @@ class GoogleTasksProvider @Inject constructor(
     override suspend fun add(conn: Connection, text: String, clientKey: String): ShoppingItem {
         val account = accountOf(conn)
         val body = GoogleJson.encodeToJsonElement(NewTask.serializer(), NewTask(text))
-        val task = insert(account, storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE), SHOPPING_LIST_TITLE, TasksCall.TASKS_INSERT, body)
+        val task = insert(account, shoppingList(conn), SHOPPING_LIST_TITLE, TasksCall.TASKS_INSERT, body)
         return ShoppingItem(task.id, text, instantOf(task.updated))
     }
 
     override suspend fun tick(conn: Connection, id: String) {
-        patch(accountOf(conn), storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE), id, TasksCall.TASKS_PATCH, TICK_BODY)
+        patch(accountOf(conn), shoppingList(conn), id, TasksCall.TASKS_PATCH, TICK_BODY)
     }
 
     override suspend fun untick(conn: Connection, id: String) {
-        patch(accountOf(conn), storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE), id, TasksCall.TASKS_PATCH, UNTICK_BODY)
+        patch(accountOf(conn), shoppingList(conn), id, TasksCall.TASKS_PATCH, UNTICK_BODY)
     }
 
     override suspend fun recipes(conn: Connection): RecipesRead {
@@ -218,6 +218,8 @@ class GoogleTasksProvider @Inject constructor(
     /** The list's id from the connection's own config, never "@default"; a connection without one has none to read. */
     private fun storedList(conn: Connection, key: String, name: String): String =
         conn.config[key] ?: throw ListGoneException("No $name list is stored")
+
+    private fun shoppingList(conn: Connection): String = storedList(conn, CONFIG_LIST, SHOPPING_LIST_TITLE)
 
     /** The connection's account, if it is still one of the connected ones. */
     private suspend fun accountOf(conn: Connection): String {
