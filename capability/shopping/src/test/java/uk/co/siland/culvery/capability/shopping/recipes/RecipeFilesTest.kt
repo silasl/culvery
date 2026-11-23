@@ -42,10 +42,21 @@ class RecipeFilesTest {
     @Test
     fun anOversizedFileIsSkipped() = runTest {
         write("big.txt", "Pie\n" + "x".repeat(RECIPE_FILE_MAX_BYTES))
-        write("fits.txt", "Pie\n" + "x".repeat(RECIPE_FILE_MAX_BYTES - 4))
+        write("fits.txt", "Pie\n" + "x".repeat(NOTE_MAX_CHARS))
 
         assertThat(files().read().map { it.first }).containsExactly("Pie")
-        assertThat(files().read().single().second).hasLength(RECIPE_FILE_MAX_BYTES - 4)
+        assertThat(files().read().single().second).hasLength(NOTE_MAX_CHARS)
+    }
+
+    @Test
+    fun aNoteJustOverTheLimitIsSkippedAndOneAtTheLimitIsRead() = runTest {
+        write("over.txt", "Over\n" + "x".repeat(NOTE_MAX_CHARS + 1))
+        write("at.txt", "At\n" + "x".repeat(NOTE_MAX_CHARS))
+
+        val read = files().read()
+
+        assertThat(read.map { it.first }).containsExactly("At")
+        assertThat(read.single().second).hasLength(NOTE_MAX_CHARS)
     }
 
     @Test

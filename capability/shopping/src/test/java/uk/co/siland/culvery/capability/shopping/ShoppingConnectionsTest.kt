@@ -15,13 +15,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import uk.co.siland.culvery.capability.shopping.recipes.NOTE_MAX_CHARS
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.core.access.CorePermissions
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.NeedsSignInException
 import uk.co.siland.culvery.core.plugin.UnreachableException
 
-/** 10 Â§4.10, Â§4.11: turning the list on and off, each behind an Admin's fresh PIN. */
+/** 10 §4.10, §4.11: turning the list on and off, each behind an Admin's fresh PIN. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class ShoppingConnectionsTest : ShoppingTestBase() {
@@ -218,6 +219,19 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
         c.rig.provider.recipeFromAPhone("  LENTIL  pie ", "")
 
         assertThat(c.connections.addRecipeFiles()).isEqualTo(1)
+    }
+
+    @Test
+    fun aFileWithTooLongANoteDoesNotStopTheRest() = runTest {
+        val files = recipeFiles()
+        folder.newFile("a2.txt").writeText("Too long\n" + "x".repeat(NOTE_MAX_CHARS + 1))
+        val c = connections(files = files)
+        c.rig.connect()
+
+        assertThat(c.connections.addRecipeFiles()).isEqualTo(2)
+
+        assertThat(c.rig.recipes.recipesNow().map { it.title }).containsExactly("Lentil pie", "Bean stew").inOrder()
+        assertThat(c.toasts.messages).containsExactly("Added 2 recipes.")
     }
 
     @Test

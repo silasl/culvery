@@ -23,7 +23,7 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
     constructor(@ApplicationContext context: Context) :
         this({ context.getExternalFilesDir(null)?.resolve("recipes") }, Dispatchers.IO)
 
-    /** Each readable `*.txt` file by name as its title and note; a file with no title, or that can't be read, is left out. */
+    /** Each readable `*.txt` file by name as its title and note; a file with no title, a note over [NOTE_MAX_CHARS], or that can't be read, is left out. */
     suspend fun read(): List<Pair<String, String>> = withContext(io) { readFiles() }
 
     suspend fun any(): Boolean = read().isNotEmpty()
@@ -44,7 +44,7 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
         if (attributes.isRegularFile && attributes.size() <= RECIPE_FILE_MAX_BYTES) {
             // One byte more than the limit, in case the file grew since its size was read.
             val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(RECIPE_FILE_MAX_BYTES + 1) }
-            if (bytes.size <= RECIPE_FILE_MAX_BYTES) titleAndNote(decode(bytes)) else null
+            if (bytes.size <= RECIPE_FILE_MAX_BYTES) titleAndNote(decode(bytes))?.takeIf { it.second.length <= NOTE_MAX_CHARS } else null
         } else {
             null
         }
@@ -58,7 +58,7 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
 // Malformed UTF-8 throws CharacterCodingException, an IOException.
 private fun decode(bytes: ByteArray): String =
     Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
-        .decode(ByteBuffer.wrap(bytes)).toString().removePrefix("﻿")
+        .decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
 
 private fun titleAndNote(text: String): Pair<String, String>? {
     val lines = text.lines()
