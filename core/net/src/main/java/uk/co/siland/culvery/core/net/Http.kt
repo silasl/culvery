@@ -8,6 +8,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
+import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.ResponseBody
@@ -42,8 +43,8 @@ fun internetHttpClient(): OkHttpClient.Builder = OkHttpClient.Builder()
 fun OkHttpClient.Builder.withUserAgent(userAgent: String): OkHttpClient.Builder =
     addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build()) }
 
-/** A finished HTTP answer: its status [code] and whole body. */
-class Answer(val code: Int, val bytes: ByteArray) {
+/** A finished HTTP answer: its status [code], whole body and [headers]. */
+class Answer(val code: Int, val bytes: ByteArray, val headers: Headers = Headers.headersOf()) {
     val text: String get() = bytes.toString(Charsets.UTF_8)
 }
 
@@ -67,7 +68,7 @@ suspend fun Call.await(maxBytes: Long): Answer = suspendCancellableCoroutine { c
 
             override fun onResponse(call: Call, response: Response) {
                 val answer = try {
-                    response.use { Answer(it.code, it.body?.let { body -> read(body, maxBytes) } ?: ByteArray(0)) }
+                    response.use { Answer(it.code, it.body?.let { body -> read(body, maxBytes) } ?: ByteArray(0), it.headers) }
                 } catch (e: IOException) {
                     cont.resumeWithException(e)
                     return

@@ -186,6 +186,8 @@ internal object LogHygiene {
      * `failedStep` is `RemindersEngine.guarded`'s fixed opening words, "A pass" or "A bins write".
      *
      * `size.first`, `size.second`, `rates.first` and `rates.last` are the camera's size and frame-rate range, and `quietNames(off)` the modes turned off (19 §4.1).
+     *
+     * `why.name` is why a recipe page's fetch was refused (`FetchRefusal`), a fixed enum name, never the link or its host (24 §5.3).
      */
     val ALLOWED = setOf(
         "cap.id", "conn.id", "connection.id", "connection.providerId", "change.connectionId", "change.kind", "it.descriptor.id",
@@ -195,7 +197,7 @@ internal object LogHygiene {
         "step.name", "own.logName", "source.sound.key", "after.screen.name", "names.size",
         "collections.size", "failed.kind.name", "failuresPhrase(failedInARow)", "e.reasonWord()", "mark.elapsedNow().inWholeMilliseconds",
         "size.first", "size.second", "rates.first", "rates.last", "quietNames(off)",
-        "dues.size", "open.size", "held.word", "failedStep",
+        "dues.size", "open.size", "held.word", "failedStep", "why.name",
     )
 
     private val CALL = Regex("""\bLog\.(w|e|i|wtf|println)\(""")

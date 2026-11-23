@@ -53,6 +53,15 @@ class HttpTest {
         assertThat(answer.bytes).isEqualTo("hello".toByteArray())
     }
 
+    /** Fails if the answer's headers are lost on the way to the caller. */
+    @Test
+    fun theAnswerCarriesItsHeaders() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setHeader("X-Turnip", "3"))
+        val answer = call().await(maxBytes = 1_024)
+        assertThat(answer.headers["X-Turnip"]).isEqualTo("3")
+        assertThat(answer.headers["content-type"]).isEqualTo("text/html")
+    }
+
     /** Fails if a body past the limit is returned, or read in full, whether its length is announced or chunked. */
     @Test
     fun aBodyOverTheLimitIsBodyTooLarge() = runBlocking {
