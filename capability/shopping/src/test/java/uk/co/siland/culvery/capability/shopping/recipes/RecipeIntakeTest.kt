@@ -14,10 +14,13 @@ import org.robolectric.shadows.ShadowLog
 import uk.co.siland.culvery.capability.shopping.ConnectionsRig
 import uk.co.siland.culvery.capability.shopping.ItemGoneException
 import uk.co.siland.culvery.capability.shopping.ListGoneException
+import uk.co.siland.culvery.capability.shopping.SAMPLE_RECIPES
+import uk.co.siland.culvery.capability.shopping.SampleRecipeReader
 import uk.co.siland.culvery.capability.shopping.ShoppingRejectedException
 import uk.co.siland.culvery.capability.shopping.ShoppingRig
 import uk.co.siland.culvery.capability.shopping.ShoppingTestBase
 import uk.co.siland.culvery.capability.shopping.checkListAndRecipes
+import uk.co.siland.culvery.capability.shopping.sampleHouseholdPages
 import uk.co.siland.culvery.core.plugin.UnreachableException
 
 private const val LINK = "https://www.example.com/bean-stew"
@@ -383,6 +386,27 @@ class RecipeIntakeTest : ShoppingTestBase() {
 
         assertThat(rig.onPhone().single().title).isEqualTo(LINK)
         assertThat(rig.onPhone().single().note).startsWith(LINK)
+    }
+
+    @Test
+    fun theSampleHouseholdsUnreadableRecipeAsksNoOtherReader() = runTest {
+        val rig = connected()
+        val web = object : RecipePageReader {
+            var reads = 0
+
+            override suspend fun read(link: String): PageRead {
+                reads++
+                return PageRead.Failed(PageFailure.CANT_REACH)
+            }
+        }
+        val intake = RecipeIntake(rig.store, rig.recipes, setOf(rig.provider), setOf(web, SampleRecipeReader(sampleHouseholdPages())), rig.lock, rig.clock)
+        SAMPLE_RECIPES.forEach { (title, note) -> rig.provider.recipeFromAPhone(title, note) }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        intake.check()
+
+        assertThat(web.reads).isEqualTo(0)
+        assertThat(rig.recipes.failuresNow().values.map { it.why }).containsExactly(PageFailure.NO_RECIPE)
     }
 
     @Test

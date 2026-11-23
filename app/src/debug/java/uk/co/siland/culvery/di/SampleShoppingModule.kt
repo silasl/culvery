@@ -12,6 +12,7 @@ import uk.co.siland.culvery.capability.shopping.SAMPLE_RECIPES
 import uk.co.siland.culvery.capability.shopping.SampleRecipeReader
 import uk.co.siland.culvery.capability.shopping.SampleShoppingProvider
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
+import uk.co.siland.culvery.capability.shopping.sampleHouseholdPages
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.core.plugin.WallClock
@@ -41,8 +42,8 @@ object SampleShoppingModule {
     @IntoSet
     fun asRecipeSource(sample: SampleShoppingProvider): RecipeSource = sample
 
-    /** No recipe for any link, so the sample's unreadable recipe stays so without the network. */
+    /** Answers the sample's unreadable recipe itself, before the web reader (readers go by class name), so it is never fetched. */
     @Provides
     @IntoSet
-    fun asPageReader(): RecipePageReader = SampleRecipeReader()
+    fun asPageReader(): RecipePageReader = SampleRecipeReader(sampleHouseholdPages())
 }

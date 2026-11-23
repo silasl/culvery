@@ -2,6 +2,8 @@ package uk.co.siland.culvery.capability.shopping
 
 import uk.co.siland.culvery.capability.shopping.recipes.PageFailure
 import uk.co.siland.culvery.capability.shopping.recipes.PageRead
+import uk.co.siland.culvery.capability.shopping.recipes.PageRecipe
+import uk.co.siland.culvery.capability.shopping.recipes.ReadIngredient
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 
 /** Hand-made pages by link, for tests and the debug build; an unknown link has no recipe. */
@@ -20,6 +22,12 @@ class SampleRecipeReader(val pages: MutableMap<String, PageRead> = mutableMapOf(
         return answer
     }
 }
+
+private const val MYSTERY_STEW = "https://example.com/mystery-stew"
+
+/** The sample household's pages: the mystery stew is found, but its one line doesn't read back, so it is unreadable and no other reader is asked. */
+fun sampleHouseholdPages(): MutableMap<String, PageRead> =
+    mutableMapOf(MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", ""))))))
 
 private val CHILLI_BUY = listOf(
     "Beef mince (500g)", "Red onions (2)", "Garlic (3 cloves)", "Red pepper (2)", "Carrots (2)", "Chopped tomatoes (2 tins)",
@@ -43,5 +51,5 @@ val SAMPLE_RECIPES: List<Pair<String, String>> = listOf(
         Lemon (optional)
     """.trimIndent(),
     "Sunday chilli" to "Serves 6\n\n" + CHILLI_BUY.joinToString("\n") + "\n\nCupboard:\n" + CHILLI_CUPBOARD.joinToString("\n"),
-    "https://example.com/mystery-stew" to "",
+    MYSTERY_STEW to "",
 )
