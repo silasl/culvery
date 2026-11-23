@@ -13,6 +13,7 @@ private val BUILT_IN_WORDS = listOf(
     "fennel seeds", "paprika", "turmeric", "cinnamon", "nutmeg", "allspice", "garam masala",
     "curry powder", "chilli powder", "chilli flakes", "garlic powder", "onion powder", "ground ginger",
     "ground almonds", "vanilla extract", "vanilla essence", "tabasco", "ketchup",
+    "salt and pepper", "tomato paste", "oyster sauce", "mustard seeds", "peppercorns", "garlic purée", "italian seasoning",
 )
 
 internal val BUILT_IN_CUPBOARD: Set<String> = BUILT_IN_WORDS.mapTo(HashSet()) { textKey(it) }
@@ -35,8 +36,16 @@ fun noteFrom(link: String, recipe: PageRecipe, keys: Set<String>): RecipeNote {
             null -> Ingredient(read.name, read.amount, isCupboard(read.name, keys))
         }
     }
-    val serves = recipe.serves?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.all(Char::isDigit)) "Serves $it" else it }
-    return RecipeNote(link, serves, ingredients)
+    return RecipeNote(link, recipe.serves?.let(::servesLine), ingredients)
+}
+
+private val SERVES_NUMBER = Regex("""\d+(?:\s*[-–]\s*\d+)?""")
+
+// Only a line parseNote reads back as the serves line, so a yield is never taken for an ingredient.
+private fun servesLine(yield: String): String? {
+    val text = yield.replace(Regex("""\s+"""), " ").trim()
+    if (SERVES.containsMatchIn(text)) return text
+    return SERVES_NUMBER.find(text)?.let { "Serves ${it.value}" }
 }
 
 private fun withNote(amount: String, note: String) = if (amount.isEmpty()) note else "$amount, $note"

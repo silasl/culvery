@@ -44,6 +44,20 @@ class CupboardTest {
         assertEquals(null, noteFrom("https://example.com/c", PageRecipe("x", null, emptyList()), keys).serves)
     }
 
+    @Test fun everyYieldReadsBackAsTheServesLineAndNoIngredient() {
+        val ingredients = listOf(ReadIngredient("Lean beef mince", "1kg"), ReadIngredient("Olive oil", "2 tbsp"))
+        listOf("Makes 12", "4 servings", "6 people", "Serves 2-3", "4", "A crowd").forEach { yield ->
+            val written = writeNote(noteFrom("https://example.com/c", PageRecipe("x", yield, ingredients), keys))
+            assertEquals(yield, listOf("Lean beef mince", "Olive oil"), parseNote("x", written).ingredients.map { it.name })
+        }
+        assertEquals("Serves 12", noteFrom("https://example.com/c", PageRecipe("x", "Makes 12", ingredients), keys).serves)
+        assertEquals(null, noteFrom("https://example.com/c", PageRecipe("x", "A crowd", ingredients), keys).serves)
+    }
+
+    @Test fun saltAndPepperIsCupboardButRedPepperIsNot() {
+        assertTrue(isCupboard("Salt and pepper", keys)); assertFalse(isCupboard("Red pepper", keys))
+    }
+
     @Test fun pageTypesHideTheirWords() {
         val page = PageRecipe("Secret", "4", listOf(ReadIngredient("Hidden", "1")))
         assertFalse(page.toString().contains("Secret")); assertFalse(page.ingredients[0].toString().contains("Hidden"))

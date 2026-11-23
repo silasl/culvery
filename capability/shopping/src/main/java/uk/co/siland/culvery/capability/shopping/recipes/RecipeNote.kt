@@ -13,7 +13,7 @@ internal const val OPTIONAL_NOTE = "optional"
 internal const val TO_SERVE_NOTE = "to serve"
 
 private val LINK = Regex("""https?://\S+""")
-private val SERVES = Regex("""^serves\b""", RegexOption.IGNORE_CASE)
+internal val SERVES = Regex("""^serves\b""", RegexOption.IGNORE_CASE)
 private val BRACKET = Regex("""^(.*)\(([^()]*)\)$""")
 
 /** Hides what a recipe holds from any log or failure message. */
