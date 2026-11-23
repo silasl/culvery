@@ -45,11 +45,7 @@ import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.PageHeaderTokens
 import uk.co.siland.culvery.core.ui.hhClickable
 
-/**
- * The Recipes list in the tab's place (24 §5.6): the names in the source's order, in columns filled down then across as
- * the shopping list is. A recipe waiting to be read says so; one that couldn't be read has a warning mark. A deleted
- * Recipes list says so, with the button that makes it again (behind an Admin's PIN, asked by [onMakeList]).
- */
+/** The Recipes list in the tab's place (24 §5.6); [onMakeList] asks for an Admin's PIN. */
 @Composable
 internal fun RecipesList(state: RecipesState, service: String, onOpen: (RecipeRow) -> Unit, onMakeList: () -> Unit, onClose: () -> Unit) {
     val c = Culvery.colors

@@ -120,6 +120,21 @@ class RecipesViewTest : ShoppingTestBase() {
     }
 
     @Test
+    fun tickedIsTheChosenLinesNotOnTheListInTheRecipesOrder() {
+        fun line(name: String, onList: Boolean = false) = RecipeLine(name, "", onList, name.lowercase())
+        val detail = RecipeDetail(
+            "r1", "Bean stew", null, null, RecipeStatus.READY,
+            toBuy = listOf(line("Butter beans"), line("Leeks", onList = true), line("Crème fraîche")),
+            cupboard = listOf(line("Olive oil"), line("Salt")),
+        )
+
+        val ticked = detail.ticked(setOf("salt", "leeks", "butter beans", "thyme"))
+
+        assertThat(ticked.map { it.name }).containsExactly("Butter beans", "Salt").inOrder()
+        assertThat(detail.ticked(emptySet())).isEmpty()
+    }
+
+    @Test
     fun theDetailGoesNullWhenTheRecipeGoes() = runTest {
         val w = wired()
         w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")), 0)

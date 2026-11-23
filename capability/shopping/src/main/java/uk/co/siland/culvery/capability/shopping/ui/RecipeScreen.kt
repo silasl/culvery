@@ -50,8 +50,8 @@ import uk.co.siland.culvery.capability.shopping.recipes.cantReachSite
 import uk.co.siland.culvery.capability.shopping.recipes.couldntRead
 import uk.co.siland.culvery.capability.shopping.recipes.listFull
 import uk.co.siland.culvery.capability.shopping.recipes.noIngredients
+import uk.co.siland.culvery.capability.shopping.recipes.ticked
 import uk.co.siland.culvery.core.plugin.Toaster
-import uk.co.siland.culvery.core.plugin.textKey
 import uk.co.siland.culvery.core.ui.ButtonSize
 import uk.co.siland.culvery.core.ui.ButtonSurface
 import uk.co.siland.culvery.core.ui.ButtonTone
@@ -65,11 +65,7 @@ import uk.co.siland.culvery.core.ui.HhType
 import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.PageHeaderTokens
 
-/**
- * A recipe's screen in the tab's place (24 §5.6): its two groups of ingredients, each row ticked to add it, and Add
- * with the count. [chosen] holds the `textKey`s ticked; a row already open on the shopping list can't be ticked and
- * isn't counted. A recipe with no ingredients says why, with Try again when it has a page to read.
- */
+/** A recipe's screen in the tab's place (24 §5.6); [chosen] holds the keys tapped on, and a line open on the list is never ticked. */
 @Composable
 internal fun RecipeScreen(
     detail: RecipeDetail,
@@ -97,8 +93,9 @@ internal fun RecipeScreen(
             },
         )
         if (detail.status == RecipeStatus.READY) {
-            Ingredients(detail, chosen, onFlip, Modifier.weight(1f))
-            val count = (detail.toBuy + detail.cupboard).count { !it.onList && textKey(it.name) in chosen }
+            val ticked = remember(detail, chosen) { detail.ticked(chosen).mapTo(HashSet()) { it.key } }
+            Ingredients(detail, ticked, onFlip, Modifier.weight(1f))
+            val count = ticked.size
             Row(Modifier.fillMaxWidth().padding(top = ShoppingDimens.cardGap), horizontalArrangement = Arrangement.End) {
                 HhButton(
                     addToList(count), onAdd, Modifier.testTag("recipe_add"),
@@ -112,7 +109,7 @@ internal fun RecipeScreen(
 }
 
 @Composable
-private fun Ingredients(detail: RecipeDetail, chosen: Set<String>, onFlip: (RecipeLine) -> Unit, modifier: Modifier) {
+private fun Ingredients(detail: RecipeDetail, ticked: Set<String>, onFlip: (RecipeLine) -> Unit, modifier: Modifier) {
     val c = Culvery.colors
     val scroll = rememberScrollState()
     Box(modifier.fillMaxWidth().clip(card()).background(c.surf)) {
@@ -120,25 +117,24 @@ private fun Ingredients(detail: RecipeDetail, chosen: Set<String>, onFlip: (Reci
             verticalArrangement = Arrangement.spacedBy(ShoppingDimens.groupGap),
             modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(ShoppingDimens.cardPaddingH, ShoppingDimens.cardPaddingV),
         ) {
-            if (detail.toBuy.isNotEmpty()) Group(TO_BUY, TO_BUY_HINT, detail.toBuy, "recipe_buy_", chosen, onFlip)
-            if (detail.cupboard.isNotEmpty()) Group(CUPBOARD, CUPBOARD_HINT, detail.cupboard, "recipe_cupboard_", chosen, onFlip)
+            if (detail.toBuy.isNotEmpty()) Group(TO_BUY, TO_BUY_HINT, detail.toBuy, "recipe_buy_", ticked, onFlip)
+            if (detail.cupboard.isNotEmpty()) Group(CUPBOARD, CUPBOARD_HINT, detail.cupboard, "recipe_cupboard_", ticked, onFlip)
         }
         if (scroll.canScrollForward) HhBottomFade(c.surf, ShoppingDimens.listFade, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun Group(head: String, hint: String, lines: List<RecipeLine>, tagPrefix: String, chosen: Set<String>, onFlip: (RecipeLine) -> Unit) {
+private fun Group(head: String, hint: String, lines: List<RecipeLine>, tagPrefix: String, ticked: Set<String>, onFlip: (RecipeLine) -> Unit) {
     val c = Culvery.colors
     Column(verticalArrangement = Arrangement.spacedBy(ShoppingDimens.groupHeadGap)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.addGap)) {
             Text(head, style = HhType.cardTitle, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
             Text(hint, style = HhType.body, color = c.mute)
         }
-        DownThenAcross(lines, keyOf = { textKey(it.name) }, modifier = Modifier.fillMaxWidth()) { index, line ->
-            val key = textKey(line.name)
+        DownThenAcross(lines, keyOf = { it.key }, modifier = Modifier.fillMaxWidth()) { index, line ->
             TickRow(
-                ShownItem(key, line.name, ticked = !line.onList && key in chosen, queued = false),
+                ShownItem(line.key, line.name, ticked = line.key in ticked, queued = false),
                 ShoppingDimens.itemHeight, ShoppingDimens.circleGap, ShoppingDimens.itemName, "$tagPrefix$index",
                 onTick = { onFlip(line) },
                 modifier = Modifier.clip(RoundedCornerShape(ShoppingDimens.itemRadius)),
@@ -172,11 +168,7 @@ private fun Problem(detail: RecipeDetail, service: String, onTryAgain: () -> Uni
     }
 }
 
-/**
- * A recipe's screen as the tab's host shows it, until the recipe goes ([onGone]). To buy starts ticked. Add queues the
- * ticked names in the recipe's order on [scope], which outlives the screen, then closes it and says what was added; a
- * full queue keeps the screen. A second tap while the first add runs does nothing.
- */
+/** The host's recipe screen until the recipe goes; To buy starts ticked, and Add runs on [scope], which outlives the screen. */
 @Composable
 internal fun RecipeScreenHost(
     id: String,
@@ -199,17 +191,15 @@ internal fun RecipeScreenHost(
         }
     }
     val shown = detail ?: return
-    val picked = chosen ?: shown.toBuy.mapTo(HashSet()) { textKey(it.name) }
+    val toBuy = remember(shown.toBuy) { shown.toBuy.mapTo(HashSet()) { it.key } }
+    val picked = chosen ?: toBuy
     RecipeScreen(
         shown, service, picked,
-        onFlip = { line ->
-            val key = textKey(line.name)
-            chosen = if (key in picked) picked - key else picked + key
-        },
+        onFlip = { line -> chosen = if (line.key in picked) picked - line.key else picked + line.key },
         adding = adding,
         onAdd = {
             if (adding) return@RecipeScreen
-            val names = (shown.toBuy + shown.cupboard).filter { !it.onList && textKey(it.name) in picked }.map { it.name }
+            val names = shown.ticked(picked).map { it.name }
             adding = true
             scope.launch {
                 when (val result = actions.addFromRecipe(names)) {

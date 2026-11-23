@@ -68,7 +68,7 @@ class RecipesScreenshotTest {
         listGone = false,
     )
 
-    private fun line(name: String, amount: String, onList: Boolean = false) = RecipeLine(name, amount, onList)
+    private fun line(name: String, amount: String, onList: Boolean = false) = RecipeLine(name, amount, onList, textKey(name))
 
     private val chilli = RecipeDetail(
         "r1", "Easy chilli con carne", "Serves 6", "example.com", RecipeStatus.READY,

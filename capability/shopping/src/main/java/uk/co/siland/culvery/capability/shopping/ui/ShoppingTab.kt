@@ -290,28 +290,23 @@ private fun ListCard(state: ShoppingState, onTick: (ShownItem) -> Unit, modifier
     }
 }
 
-/** [items] in [ShoppingDimens.COLUMNS] columns, filled down each column then across: ceil(n / 3) rows a column. [row] gets each item's index. */
+/** [items] in [ShoppingDimens.COLUMNS] columns, filled down each then across; [row] gets each item's index in [items]. */
 @Composable
 internal fun <T> DownThenAcross(items: List<T>, keyOf: (T) -> Any, modifier: Modifier = Modifier, row: @Composable (Int, T) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.columnGap), modifier = modifier) {
         val perColumn = (items.size + ShoppingDimens.COLUMNS - 1) / ShoppingDimens.COLUMNS
-        val columns = if (perColumn == 0) emptyList() else items.withIndex().chunked(perColumn)
+        val columns = if (perColumn == 0) emptyList() else items.chunked(perColumn)
         repeat(ShoppingDimens.COLUMNS) { i ->
             Column(Modifier.weight(1f)) {
-                columns.getOrNull(i)?.forEach { (index, item) ->
-                    key(keyOf(item)) { row(index, item) }
+                columns.getOrNull(i)?.forEachIndexed { at, item ->
+                    key(keyOf(item)) { row(i * perColumn + at, item) }
                 }
             }
         }
     }
 }
 
-/**
- * A row of the list, on the tab or the card: the circle and the name, and a tap anywhere on it ticks it. A recipe's
- * rows add a muted [detail] after the name, may be not [enabled], show a tick without [strike] (the name neither struck
- * nor muted), and give [stateWords] in place of "ticked" or "not ticked"; the [detail] is then only shown, since the
- * state says it.
- */
+/** A row of the list, a tap anywhere ticking it; [stateWords] replace "ticked" or "not ticked", and then [detail] is only shown. */
 @Composable
 internal fun TickRow(
     item: ShownItem,

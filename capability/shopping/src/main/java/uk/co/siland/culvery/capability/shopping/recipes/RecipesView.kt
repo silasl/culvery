@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.core.plugin.textKey
 
@@ -16,8 +17,8 @@ data class RecipeRow(val id: String, val title: String, val status: RecipeStatus
 
 data class RecipesState(val rows: List<RecipeRow>, val listGone: Boolean)
 
-/** One ingredient as a recipe's screen shows it; [onList] when it is open on the shopping list already. */
-data class RecipeLine(val name: String, val amount: String, val onList: Boolean) {
+/** One ingredient as a recipe's screen shows it; [onList] when it is open on the shopping list already, [key] its name's `textKey`. */
+data class RecipeLine(val name: String, val amount: String, val onList: Boolean, val key: String) {
     override fun toString() = "RecipeLine(onList=$onList)"
 }
 
@@ -33,6 +34,9 @@ data class RecipeDetail(
 ) {
     override fun toString() = "RecipeDetail(id=$id, status=$status, toBuy=${toBuy.size}, cupboard=${cupboard.size})"
 }
+
+/** The lines [chosen] ticks and Add would add, in the recipe's order: a line open on the list already is never one. */
+internal fun RecipeDetail.ticked(chosen: Set<String>): List<RecipeLine> = (toBuy + cupboard).filter { !it.onList && it.key in chosen }
 
 /** The tablet's copy of the recipes as the list and a recipe's screen show them (24 §5.6). */
 @Singleton
@@ -52,28 +56,36 @@ class RecipesView @Inject constructor(
     }.distinctUntilChanged()
 
     /** [id]'s screen; null once the recipe is gone. */
-    fun detail(id: String): Flow<RecipeDetail?> = combine(recipes.recipes, recipes.failures, intake.reading, shopping.state) { tasks, failures, reading, list ->
+    fun detail(id: String): Flow<RecipeDetail?> = combine(recipes.recipes, recipes.failures, intake.reading, openKeys) { tasks, failures, reading, open ->
         val task = tasks.firstOrNull { it.id == id } ?: return@combine null
         val note = parseNote(task.title, task.note)
-        val open = list?.items.orEmpty().filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) }
-        val (cupboard, toBuy) = note.ingredients.map { it to RecipeLine(it.name, it.amount, textKey(it.name) in open) }.partition { it.first.cupboard }
+        val (cupboard, toBuy) = note.ingredients.partition { it.cupboard }
         RecipeDetail(
             id = task.id,
             title = titleOf(task, note),
             serves = note.serves,
             site = note.link?.let(::siteOf),
             status = statusOf(task.id, note, failures[task.id], reading),
-            toBuy = toBuy.map { it.second },
-            cupboard = cupboard.map { it.second },
+            toBuy = toBuy.map { it.lineFor(open) },
+            cupboard = cupboard.map { it.lineFor(open) },
         )
     }.distinctUntilChanged()
+
+    // The keys of the open items, so a change elsewhere on the list doesn't re-parse the note.
+    private val openKeys: Flow<Set<String>> = shopping.state
+        .map { list -> list?.items.orEmpty().filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) } }
+        .distinctUntilChanged()
+}
+
+private fun Ingredient.lineFor(open: Set<String>): RecipeLine {
+    val key = textKey(name)
+    return RecipeLine(name, amount, key in open, key)
 }
 
 /** The task's title, or its link's site when the title is blank or is the link. */
 private fun titleOf(task: RecipeTask, note: RecipeNote): String {
     val typed = task.title.trim()
-    val isLink = typed.isEmpty() || linkIn(typed) == typed
-    return if (isLink) note.link?.let(::siteOf) ?: typed else typed
+    return if (isBlankOrLink(typed)) note.link?.let(::siteOf) ?: typed else typed
 }
 
 private fun statusOf(id: String, note: RecipeNote, failure: RecipeFailure?, reading: Set<String>): RecipeStatus = when {
