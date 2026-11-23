@@ -1,7 +1,5 @@
 package uk.co.siland.culvery.provider.shopping_recipes_web
 
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -27,11 +25,7 @@ internal fun goustoSlug(link: String): String? {
 }
 
 internal fun goustoRecipe(json: String): PageRecipe? {
-    val entry = try {
-        (Json.parseToJsonElement(json).obj("data")?.obj("entry"))
-    } catch (e: SerializationException) {
-        null
-    } ?: return null
+    val entry = jsonOrNull(json)?.obj("data")?.obj("entry") ?: return null
     val title = entry.text("title")?.takeIf { it.isNotBlank() } ?: return null
     val (size, portions) = entry.list("portion_sizes").filterIsInstance<JsonObject>()
         .mapNotNull { size -> size.int("portions")?.let { size to it } }

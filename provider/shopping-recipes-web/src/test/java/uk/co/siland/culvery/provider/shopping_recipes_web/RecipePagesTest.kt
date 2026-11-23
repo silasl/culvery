@@ -88,4 +88,14 @@ class RecipePagesTest {
 
         assertThat(recipesIn(html).single().serves).isEqualTo("5")
     }
+
+    @Test
+    fun aDeeplyNestedBlockIsLeftOutAndTheGoodOneIsStillFound() {
+        val good = """{"@type": "Recipe", "name": "Leek tart", "recipeIngredient": ["2 leeks"]}"""
+        val nested = "[".repeat(1_000_000) + "]".repeat(1_000_000)
+        val graphs = """{"@graph": """.repeat(40) + good + "}".repeat(40)
+        val unclosed = "[".repeat(1_000_000)
+
+        assertThat(recipesIn(blocks(nested, good, graphs, unclosed)).map { it.name }).containsExactly("Leek tart")
+    }
 }

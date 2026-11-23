@@ -64,4 +64,10 @@ class GoustoReaderTest {
         assertThat(goustoRecipe("""{"data":{"entry":{"title":"Soup","portion_sizes":[]}}}""")).isNull()
     }
 
+
+    @Test
+    fun aDeeplyNestedAnswerIsNoRecipe() {
+        assertThat(goustoRecipe("""{"data": {"entry": """ + "[".repeat(1_000_000) + "]".repeat(1_000_000) + "}}")).isNull()
+        assertThat(goustoRecipe("[".repeat(1_000_000))).isNull()
+    }
 }
