@@ -11,9 +11,14 @@ import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 
 /** Holds the app's one [SafeFetch], so one fetch at a time holds across every link. */
 @Singleton
-class WebRecipeReader internal constructor(private val fetch: SafeFetch) : RecipePageReader {
+class WebRecipeReader internal constructor(makeFetch: () -> SafeFetch) : RecipePageReader {
+    internal constructor(fetch: SafeFetch) : this({ fetch })
+
     @Inject
-    constructor() : this(SafeFetch())
+    constructor() : this({ SafeFetch() })
+
+    // Built at the first read rather than with the Hilt graph.
+    private val fetch by lazy(makeFetch)
 
     override suspend fun read(link: String): PageRead {
         val slug = goustoSlug(link)
