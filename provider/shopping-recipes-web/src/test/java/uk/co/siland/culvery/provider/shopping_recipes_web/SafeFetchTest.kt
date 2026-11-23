@@ -10,6 +10,10 @@ import java.net.UnknownHostException
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import okhttp3.CookieJar
 import okhttp3.Dns
@@ -261,6 +265,26 @@ class SafeFetchTest {
         server.enqueue(page().setBodyDelay(2, TimeUnit.SECONDS))
         val impatient = loopbackClient().newBuilder().callTimeout(Duration.ofMillis(200)).build()
         assertThat(get(fetch = fetch(impatient))).isEqualTo(Fetched.Unreachable)
+    }
+
+    @Test
+    fun aFetchThatTakesTooLongOverallIsUnreachable() {
+        repeat(4) { server.enqueue(redirect("/again").setHeadersDelay(150, TimeUnit.MILLISECONDS)) }
+        server.enqueue(page())
+        val fetch = SafeFetch(loopbackClient(), local.copy(timeLimit = Duration.ofMillis(400)))
+        assertThat(get(fetch = fetch)).isEqualTo(Fetched.Unreachable)
+        assertThat(server.requestCount).isLessThan(5)
+    }
+
+    @Test
+    fun aCancelledFetchStaysCancelled() = runBlocking {
+        server.enqueue(page().setHeadersDelay(5, TimeUnit.SECONDS))
+        val fetching = async(Dispatchers.Default) { fetch().get(link()) }
+        assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+        fetching.cancelAndJoin()
+        assertThat(fetching.isCancelled).isTrue()
+        assertThrows(CancellationException::class.java) { runBlocking { fetching.await() } }
+        Unit
     }
 
     @Test

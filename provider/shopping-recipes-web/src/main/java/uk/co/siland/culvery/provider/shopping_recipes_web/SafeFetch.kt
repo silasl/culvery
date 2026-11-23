@@ -8,8 +8,10 @@ import java.net.UnknownHostException
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.HttpUrl
@@ -47,6 +49,7 @@ internal data class FetchRules(
     val port: Int? = 443,
     val allowLiteralHosts: Boolean = false,
     val types: Set<String> = setOf("text/html"),
+    val timeLimit: Duration = Duration.ofSeconds(15),
 )
 
 internal fun checkUrl(url: HttpUrl, rules: FetchRules): FetchRefusal? = when {
@@ -134,6 +137,15 @@ internal class SafeFetch(private val client: OkHttpClient, private val rules: Fe
     private val one = Mutex()
 
     suspend fun get(link: String, types: Set<String> = rules.types): Fetched = one.withLock {
+        try {
+            withTimeout(rules.timeLimit.toMillis()) { follow(link, types) }
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "fetch failed (${e::class.simpleName})")
+            Fetched.Unreachable
+        }
+    }
+
+    private suspend fun follow(link: String, types: Set<String>): Fetched {
         var url = link.toHttpUrlOrNull() ?: return refused(FetchRefusal.SCHEME)
         repeat(MAX_REDIRECTS + 1) {
             checkUrl(url, rules)?.let { return refused(it) }
@@ -157,7 +169,7 @@ internal class SafeFetch(private val client: OkHttpClient, private val rules: Fe
                 else -> return refused(FetchRefusal.STATUS)
             }
         }
-        refused(FetchRefusal.TOO_MANY_REDIRECTS)
+        return refused(FetchRefusal.TOO_MANY_REDIRECTS)
     }
 
     private fun typeOf(answer: Answer): String? = answer.headers["Content-Type"]?.substringBefore(';')?.trim()?.lowercase()
