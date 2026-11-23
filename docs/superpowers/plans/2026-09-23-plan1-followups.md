@@ -1177,6 +1177,41 @@ The tablet ran the release from 9ca5850a. Everything was read over adb; nothing 
 - W2, today's date below the fold in the reminder form: the same on the tablet. With four people and Everyone, the form shows the month's name and the weekday letters; the whole date grid is below the fold.
 - W5, a refusal toast over the form's button: not tried. The toast needs a child's PIN at Save.
 
+## Plan 24 (Recipes): emulator walk-through (2026-11-23)
+- **Set-up:** the debug build of 54e1ba08 on `culvery-5` (Android 11) with `install -r` and the debug sample household; the sample Admin's PIN.
+- **Worked, every check of the plan:**
+  1. Recipes on the Shopping tab opens the list: "Chicken traybake", "Sunday chilli" and the sample's unreadable link, shown by its site with "Reading…" for its first minute and a warning mark after.
+  2. "Chicken traybake": three to buy ticked, three cupboard and optional unticked, "Serves 4", "Add 3 to the list". With Red onions left off and Paprika ticked, Add put Chicken thighs, Peppers and Paprika at the top of the list in the recipe's order, with "Added 3 from Chicken traybake." The favourites row did not change.
+  3. Opened again: those three read "On the list" and can't be ticked; Red onions is ticked; the button reads "Add 1 to the list".
+  4. The unreadable recipe: "Couldn’t read this page. Add the ingredients to its note in the Recipes list in the sample list." and Try again, which read it again and came back to the same line.
+  5. "Sunday chilli" at font size 1.3: twelve to buy and five cupboard in three columns, nothing cut off, "Add 12 to the list".
+  6. The log held four lines and no recipe's words: `read 3`, `page failed (NO_RECIPE)` twice (the pass and Try again), `read 4`. No crash.
+- **Also checked, beyond the plan:** one invented file put in the app's `recipes` folder. Settings › Shopping then showed "Add recipes from this tablet"; pressing it asked for a PIN, showed "Added 1 recipe.", and the recipe was in the list. This is the path the final review found would crash on Android 11 before its fix.
+- **Seen, not faults of the checks, for a ruling:**
+  - The PIN pad for "Add recipes from this tablet" reads "Enter your PIN to connect calendars and services." and asks on every press, seconds after the PIN that opened Settings.
+  - Close on a recipe goes to the Shopping tab, not back to the Recipes list.
+  - A recipe waiting or unreadable whose title is its link shows only the site ("example.com"); the warning mark has no words beside it in the list.
+  - Changing the system font size while a recipe was open dropped back to the Shopping tab.
+  - The emulator's `adb shell` could not write to the app's `recipes` folder (the file went in through the emulator's root mode). Whether `adb push` can on the tablet is not known until it is plugged in.
+- **Cut from the spec, as planned:** no amounts on the shopping list; no adding up across recipes; no editing a recipe at the wall; nothing on the Home card; no inventory.
+- **Put back:** the font size (1.0); the test file removed. The sample list keeps nothing across a restart.
+
+## From Plan 24
+Left by the final review and its re-review (2026-11-23), none blocking:
+- TalkBack has no words for an unreadable recipe in the list (an icon with no description); it needs copy.
+- `If-Match` on the write was not tried; the re-read before the patch is in use, as the spec allows.
+- Try again counts against the ten pages an hour and takes its turn in list order.
+- A long recipes pass can hold the shopping list's own check for about two and a half minutes.
+- A starter file named `.TXT` in capitals is ignored; one whose note is over 8,192 characters is skipped silently.
+- A page with two recipes can lose its second if a pass ends between the write and the add.
+- A Recipes list deleted in the middle of a pass lets the rest of that pass fetch pages and throw the writes away (one pass only).
+- The 1,024-character title cut can split an emoji in a name with no spaces.
+- A 2 MB page of deeply nested JSON objects might run the app out of memory (an estimate, not measured).
+- Remaking the Recipes list at the same moment as adding recipe files can put the old list's id back.
+- "read N" is not logged again when a list that was gone comes back with the same count.
+- The shopping tests' JVM crashed twice in Java's JIT compiler (JDK 17.0.12, C2) during the build; unit tests only.
+- The Taming Twins starter file holds its link only: the site refused the fetch.
+
 ## To check when the tablet is next plugged in
 - **Lost taps (Plan 11a walk-through, 2026-10-26):** on the emulator, a tap on Shopping's "Stop using the sample list" and one on Settings' Close seemed to do nothing the first time. Settings' Close overlapped Tablet lock (Plan 15a's fault 3). 15b's shorter list should clear it; not re-checked at font 1.3. The emulator was slow; check whether it happens on the tablet before treating it as a fault.
 - **Doorbell missed (2026-10-21, about 13:10):** the Ring doorbell was pressed but the tablet showed no ring and no motion. Pull logcat for Culvery's Ring listener around that time (notification received? card shown? chime?), check the Ring app's notification settings and the Plan 5 notification shapes, and whether the parental restrictions on the tablet were active then (they already cut Hue and the calendar in the evenings). A later ring the same day (about 16:20) came through fine, so it is intermittent, not a broken listener; compare the two in logcat. A third, unexplained ring event at about 18:03 the same day: read it in logcat too (what notification arrived, and what the tablet did with it).
