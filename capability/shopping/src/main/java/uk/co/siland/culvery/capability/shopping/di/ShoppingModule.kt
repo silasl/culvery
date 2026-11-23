@@ -14,7 +14,7 @@ import javax.inject.Singleton
 import uk.co.siland.culvery.capability.shopping.ShoppingChecks
 import uk.co.siland.culvery.capability.shopping.ShoppingDrainLoop
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
-import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_1_2
+import uk.co.siland.culvery.capability.shopping.db.ALL_MIGRATIONS
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
@@ -64,7 +64,7 @@ abstract class ShoppingModule {
         @Singleton
         fun database(@ApplicationContext context: Context): ShoppingDatabase =
             Room.databaseBuilder(context, ShoppingDatabase::class.java, "shopping.db")
-                .addMigrations(SHOPPING_MIGRATION_1_2)
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
     }
 }

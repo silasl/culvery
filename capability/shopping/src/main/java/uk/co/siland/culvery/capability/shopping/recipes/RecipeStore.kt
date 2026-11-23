@@ -5,6 +5,7 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import uk.co.siland.culvery.capability.shopping.db.RecipeEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipeFailureEntity
@@ -35,7 +36,8 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
         for (failure in dao.failuresNow()) {
             if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
         }
-        dao.putState(RecipeStateEntity(listGone = false, lastReadMillis = atMillis))
+        val state = dao.stateNow()
+        if (state == null || state.listGone) dao.putState(RecipeStateEntity(listGone = false, lastReadMillis = atMillis))
     }
 
     /** One task written or added by the wall: kept in place, or put last. */
@@ -55,7 +57,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 
     suspend fun clearFailure(id: String) = dao.deleteFailure(id)
 
-    val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }
+    val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }.distinctUntilChanged()
 
     suspend fun setListGone() = db.withTransaction {
         dao.putState(RecipeStateEntity(listGone = true, lastReadMillis = dao.stateNow()?.lastReadMillis))

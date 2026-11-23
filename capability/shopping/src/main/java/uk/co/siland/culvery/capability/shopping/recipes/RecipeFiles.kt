@@ -24,18 +24,18 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
         this({ context.getExternalFilesDir(null)?.resolve("recipes") }, Dispatchers.IO)
 
     /** Each readable `*.txt` file by name as its title and note; a file with no title, a note over [NOTE_MAX_CHARS], or that can't be read, is left out. */
-    suspend fun read(): List<Pair<String, String>> = withContext(io) { readFiles() }
+    suspend fun read(): List<Pair<String, String>> = withContext(io) { files().mapNotNull(::readOne) }
 
-    suspend fun any(): Boolean = read().isNotEmpty()
+    suspend fun any(): Boolean = withContext(io) { files().any { readOne(it) != null } }
 
-    private fun readFiles(): List<Pair<String, String>> {
+    private fun files(): List<File> {
         val dir = folder()?.takeIf { it.isDirectory } ?: return emptyList()
         val names = try {
             dir.list { _, name -> name.endsWith(".txt") }?.sorted()?.take(RECIPE_FILES_MAX).orEmpty()
         } catch (_: SecurityException) {
             return emptyList()
         }
-        return names.mapNotNull { name -> readOne(File(dir, name)) }
+        return names.map { File(dir, it) }
     }
 
     private fun readOne(file: File): Pair<String, String>? = try {
