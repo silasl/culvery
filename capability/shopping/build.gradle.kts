@@ -16,6 +16,7 @@ android {
 dependencies {
     testImplementation(testFixtures(project(":core:ui")))
     testImplementation(testFixtures(project(":core:plugin")))
+    testImplementation(testFixtures(project(":core:access")))
     // Capability, ProviderDescriptor, Connection and the sign-in exceptions appear in this module's public API.
     api(project(":core:plugin"))
     api(libs.kotlinx.coroutines.core)

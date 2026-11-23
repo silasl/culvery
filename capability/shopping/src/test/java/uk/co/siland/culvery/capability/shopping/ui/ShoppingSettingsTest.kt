@@ -60,13 +60,20 @@ import uk.co.siland.culvery.capability.shopping.ShoppingDrainLoop
 import uk.co.siland.culvery.capability.shopping.ShoppingHealth
 import uk.co.siland.culvery.capability.shopping.ShoppingLearning
 import uk.co.siland.culvery.capability.shopping.ShoppingLock
+import uk.co.siland.culvery.capability.shopping.ShoppingPermissionSource
 import uk.co.siland.culvery.capability.shopping.ShoppingStore
 import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ToastLog
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
+import uk.co.siland.culvery.core.access.AccessControl
 import uk.co.siland.culvery.core.access.CorePermissions
+import uk.co.siland.culvery.core.access.pinReasonText
+import uk.co.siland.culvery.core.access.test.TestAccess
+import uk.co.siland.culvery.core.access.test.testAccess
+import uk.co.siland.culvery.core.household.HouseholdRepository
+import uk.co.siland.culvery.core.household.db.HouseholdDatabase
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.HouseholdClock
 import uk.co.siland.culvery.core.plugin.LocalShellNavigator
@@ -152,6 +159,41 @@ class ShoppingSettingsTest {
         awaitTag("shopping_recipe_files")
         compose.onNodeWithTag("shopping_recipe_files").assertTextEquals("Add recipes from this tablet")
         compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    /** The owner's walk-through: the PIN that opened Settings covers adding recipes; signed out, the pad asks in the action's own words. */
+    @Test
+    fun addingRecipesTakesNoSecondPinInTheSession() {
+        folder.newFile("r0.txt").writeText("Lentil pie\nLentils (200g)")
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val people = Room.inMemoryDatabaseBuilder(context, HouseholdDatabase::class.java).allowMainThreadQueries().build()
+        val household = HouseholdRepository(people)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val real = runBlocking { testAccess(household, scope, WallClock { System.currentTimeMillis() }, scope, ShoppingPermissionSource()) }
+            val rig = SettingsRig(ProviderAccounts.Ready(listOf(FAMILY)), admin = false, files = RecipeFiles({ folder.root }, Dispatchers.Unconfined), control = real.control)
+            rigs += rig
+            runBlocking { rig.store.connect(rig.connection) }
+            real.answer(TestAccess.ALEX)
+            assertThat(runBlocking { real.control.authorise(CorePermissions.SETTINGS_MANAGE) }).isNotNull()
+            real.requests.clear()
+            setHost(rig)
+            awaitTag("shopping_recipe_files")
+
+            compose.onNodeWithTag("shopping_recipe_files").performClick()
+            awaitThat { rig.toasts.messages.size == 1 }
+            assertThat(real.requests).isEmpty()
+
+            real.control.lock()
+            compose.onNodeWithTag("shopping_recipe_files").performClick()
+            awaitThat { real.requests.isNotEmpty() }
+            val pad = real.requests.single()
+            assertThat(pinReasonText(pad.reason, pad.label)).isEqualTo("Enter your PIN to add recipes.")
+            real.prompt.cancel()
+        } finally {
+            scope.cancel()
+            people.close()
+        }
     }
 
     @Test
@@ -491,7 +533,7 @@ private val PAGE_WIDTH = 760.dp
 private val PAGE_HEIGHT = 700.dp
 
 /** The real shopping classes over an in-memory database on real dispatchers, with the sample provider named Google Tasks. */
-internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean, files: RecipeFiles) {
+internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean, files: RecipeFiles, control: AccessControl? = null) {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val db = Room.inMemoryDatabaseBuilder(context, ShoppingDatabase::class.java).allowMainThreadQueries().build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -505,7 +547,7 @@ internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean, files: Re
     val toasts = ToastLog()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
     val loop = ShoppingDrainLoop(sync, clock, scope)
-    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), files, sync, lock, loop, learning, access, toasts, scope)
+    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), files, sync, lock, loop, learning, control ?: access, toasts, scope)
     val householdClock = HouseholdClock(flowOf(ZoneOffset.UTC), clock, scope, ticks = emptyFlow())
 
     /** Takes the shopping lock until [release] completes, so a write that needs it waits. */
