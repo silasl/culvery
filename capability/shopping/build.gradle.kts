@@ -9,8 +9,7 @@ plugins {
 android {
     // SampleShoppingProvider, for this module's tests and for the Tasks provider's and the debug app's.
     testFixtures { enable = true }
-    // MigrationTestHelper reads the exported schema JSON as assets. Robolectric reads the variant's assets, not
-    // test assets, so the schemas are debug assets: a few KB in the debug APK, nothing in release.
+    // MigrationTestHelper reads the schemas as assets, and Robolectric reads the variant's, not the tests': so debug assets.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 }
 

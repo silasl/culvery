@@ -27,8 +27,7 @@ val SAMPLE_DESCRIPTOR = ProviderDescriptor(
 
 /**
  * An in-memory list with a history, and a Recipes list, for tests and the debug build. Ids run "g1", "g2"… in the
- * order made; recipes run "r1", "r2"…. The failure
- * switches are checked after the call is recorded in [calls].
+ * order made; recipes run "r1", "r2"…. The failure switches are checked after the call is recorded in [calls].
  */
 class SampleShoppingProvider(
     open: List<String> = emptyList(),

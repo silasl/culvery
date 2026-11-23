@@ -41,7 +41,7 @@ object SampleShoppingModule {
     @IntoSet
     fun asRecipeSource(sample: SampleShoppingProvider): RecipeSource = sample
 
-    /** Answers no recipe for any link, so the sample household's unreadable recipe stays unreadable without the network. */
+    /** No recipe for any link, so the sample's unreadable recipe stays so without the network. */
     @Provides
     @IntoSet
     fun asPageReader(): RecipePageReader = SampleRecipeReader()
