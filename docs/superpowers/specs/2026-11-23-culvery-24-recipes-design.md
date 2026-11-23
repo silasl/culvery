@@ -218,7 +218,7 @@ One list for the house, with no screen of its own (my call):
 
 - **A recipe source seam** in `capability/shopping` (my call on the home; the builder may give recipes their own module if Shopping's grows unwieldy). It speaks in Culvery's terms: the open recipes (an id, a title, a note, when it changed), write a recipe's title and note if it hasn't changed since a given time, and add a recipe. It throws the same exceptions `ShoppingProvider` does, with "list gone" meaning the Recipes list. Nothing Google-specific crosses it; Todoist's task descriptions and Mealie's API could each sit behind it.
 - **`provider/shopping-google-tasks`** implements it on the same connection and token: a second list, "Recipes", found or made by name the first time recipes are read, its id kept in the connection's config beside the shopping list's. Notes are Google's `notes` field (8,192 characters at most; a longer note is cut at a whole line).
-- **The page reader** (fetch, find the recipe, name and amount, the Gousto reader if the spike allows): its own small unit with no Android in it, so it tests on the JVM. jsoup comes from the version catalogue as the bin provider has it.
+- **The page reader** (fetch, find the recipe, name and amount, the Gousto reader): its own small unit with no Android in it, so it tests on the JVM. jsoup comes from the version catalogue as the bin provider has it.
 - **The tablet's copy:** recipes, the failures remembered, and nothing else, in Shopping's Room database (a migration).
 - **The screens:** the button on the add card, the list, the recipe's screen, the line in Settings › Shopping.
 - **The debug sample household** gets a few invented recipes (one clean, one unreadable, one long), so the emulator walk-through needs no Google.
