@@ -44,6 +44,7 @@ The open work, one number each; the details are in the sections below. Numbers n
 30. Narrowing the Home Assistant token's reach.
 31. Ring through Home Assistant.
 41. Reminders from a phone or Google (see "Plan 22 (Reminders) not in this build").
+43. A cupboard inventory, so a recipe can say what the house probably already has.
 
 ## From Plan 1 (deferred)
 
@@ -1225,6 +1226,7 @@ The open faults after the redesign phase. Details are in the plan sections above
 - **A small rail redesign (the user, 2026-10-27, from the Plan 12 brainstorm):** the rail is filling up as each device adds a tab (Plugs is the next); a small redesign is likely soon.
 - **Plugs in Holiday lights (the user, 2026-10-27, from the Plan 12 brainstorm):** maybe let Holiday lights (mimic presence) switch chosen plugs too, such as a lamp on a plug.
 - **Recipes into the shopping list (the user, 2026-10-27):** extend Shopping with a curated list of recipes; tapping one has Culvery read the recipe page for its ingredients and add them to the shopping list.
+- **A cupboard inventory (the user, 2026-11-23, from the Plan 24 brainstorm):** "this recipe requires 250g flour, based on previous purchases should we already have that?" Plan 24 only shows cupboard items as optional. Culvery knows what was added and ticked and when, with no quantities or pack sizes, and nothing of what is typed straight into Waitrose. Its own spec; no detail yet.
 - **A status tab (the user, 2026-10-28, from the Plan 12 walk-through):** "maybe we need some sort of status tab that's where extended detail like this lives": one place for the fuller story behind the short lines on tiles and rows, such as every Holiday step that failed or was missed, which plugs did not go back, and the Home Assistant link's state. Tiles keep one short line and point there. Its own spec; no detail yet. Would also give the rail redesign a case to weigh.
 - **A Modes settings tab with custom modes (the user, 2026-10-29, from the Plan 13 walk-through):** **Done in Plan 15b (2026-11-03).** one Settings page for Holiday and Party mode, where the family can also add their own modes (each with its own plug, music and lights choices and a tile in the One-tap tray). Its own spec; no detail yet. Would fold the Party mode settings page and the Plugs tab's per-mode columns into one place.
 - **Plan 18 left for later (2026-11-05):**
