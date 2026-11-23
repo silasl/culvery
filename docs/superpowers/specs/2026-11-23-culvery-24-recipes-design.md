@@ -73,7 +73,7 @@ Plan 24 takes the typing away. The house keeps a list of its recipes. At the wal
 - BBC Food (three) and BBC Good Food (two) carry clean schema.org `Recipe` data in the page (`application/ld+json`, `recipeIngredient`).
 - The Guardian page carries two recipes in one page, with a few garbled lines ("20.1 g sachets saffron powder").
 - Taming Twins refused a scripted fetch (HTTP 403). Whether it refuses the tablet is unknown.
-- Gousto's pages are an empty shell filled by JavaScript; there is no recipe data in the page. Their site reads from a service of its own (`production-api.gousto.co.uk`), which is unofficial. It was not checked: the session's permission check blocked the call.
+- Gousto's pages are an empty shell filled by JavaScript; there is no recipe data in the page. Their site reads from a service of its own (`production-api.gousto.co.uk`), which is unofficial. It answers (§5.5).
 - Real lines are not "amount, then name": "1kg/2lb 4oz lean beef mince", "2 x 400g tins chopped tomatoes", "2 red peppers chopped into thin strips", "lime wedges, rice, guacamole, soured cream and green salad, to serve". A rule gets roughly two lines in three right.
 - One recipe lists butter and plain flour twice (two sauces).
 
@@ -142,9 +142,19 @@ The link comes from a list anyone with the house account can write, so the fetch
 - **Sorting into the two groups:** a line goes below "Cupboard:" when its name is on the house cupboard list (§5.7), or the line says "optional" or "to serve". Everything else is to buy.
 
 ### 5.5 Gousto
-Gousto recipes matter to the user (the book's recipes are on Gousto's site) and can't be read as pages. **The plan's first task is a spike:** ask Gousto's own recipe service for one of the user's two Gousto recipes and see what comes back. The user runs that call, or says the builder may; the brainstorm's session was not allowed to.
-- **If it answers with ingredients:** a Gousto reader, chosen by the link's host, reads the recipe from that service and feeds §5.4's name-and-amount rule. It is unofficial and can change without notice, as the council's bin page can; when it fails, the recipe is unreadable like any other.
-- **If it doesn't, or the user would rather not use an unofficial service:** no Gousto reader. Gousto recipes are typed into a task from the book. A Gousto link is then marked unreadable with the usual line.
+Gousto recipes matter to the user (the book's recipes are on Gousto's site) and can't be read as pages. **Ruled by the user, 2026-11-23: Culvery may use Gousto's own recipe service, and the check was run on their say.**
+
+What the check found: `GET https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/{slug}`, where the slug is the last part of the cookbook link, answered both of the user's Gousto recipes with JSON (about 54 KB each, no key or sign-in). Under `data.entry`:
+- `title` is the recipe's name.
+- `ingredients` is a list; each has a clean `name` ("cheddar cheese") and a `label` with the amount ("Cheddar cheese (40g)", "Garlic clove x2", "Courgette"). The same food appears once per box size; some labels end "x0". `portion_sizes` says which belong to which number of portions.
+- `basics` is Gousto's own list of what the cook is expected to have ("Olive oil", "Salt", "Pepper", "Sugar", "Water").
+
+So a Gousto reader, chosen by the link's host, reads the recipe from that service:
+- The name is `name` with its first letter capitalised; the amount is taken from the `label`. §5.4's rule isn't needed.
+- It takes the ingredients for one portion size (my call: 4 portions when the recipe has it, else the largest), using `portion_sizes`; the builder confirms how the "x0" labels and `portion_sizes` fit together from the two saved answers. "Serves 4" is written to the note.
+- `basics` go below "Cupboard:", except Water, which is left out. Other ingredients are sorted by the cupboard list as usual.
+- It is unofficial and can change without notice, as the council's bin page can; when it fails, the recipe is unreadable like any other. The fetch rules of §5.3 apply, with JSON allowed from this one host.
+- Tests use a hand-made answer in the same shape, not Gousto's own.
 
 ### 5.6 On the wall
 **The Recipes button.** The Shopping tab's add card gains a quiet "Recipes" button. It shows only when Shopping is connected. It opens the list.
@@ -194,7 +204,7 @@ One list for the house, with no screen of its own (my call):
 - Only the name goes to the list.
 
 ### 5.9 The starter recipes
-- The user's nine links are in `culvery-notes/recipes/links.txt`. The builder writes the ready notes from them, tidied by hand, into the same folder (one text file per recipe: the name on the first line, then the note). The user has given the links for this, so fetching those pages is allowed. The Guardian page gives two recipes. The Gousto two are filled in from the spike's result, or the user supplies the ingredients from the book.
+- The user's nine links are in `culvery-notes/recipes/links.txt`. The builder writes the ready notes from them, tidied by hand, into the same folder (one text file per recipe: the name on the first line, then the note). The user has given the links for this, so fetching those pages is allowed. The Guardian page gives two recipes. The Gousto two are filled in from the check's saved answers.
 - **Loading them** (my call; the builder may choose a simpler route that keeps them out of the repository): the files are pushed to the tablet's `recipes` folder beside `sounds` (`getExternalFilesDir`), as sound files are. Settings › Shopping gains "Add recipes from this tablet", behind an Admin's fresh PIN, shown only when that folder holds files. It adds one task per file whose name isn't already a recipe, and says "Added {n} recipes." or "Those recipes are already in the list."
 - Nothing of the family's list is committed here.
 
