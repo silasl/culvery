@@ -17,11 +17,14 @@ private val GOUSTO_HOSTS = setOf("gousto.co.uk", "www.gousto.co.uk")
 private const val PREFERRED_PORTIONS = 4
 private val TRAILING_COUNT = Regex("""\s+x\d+$""")
 private val BRACKET = Regex("""\(([^)]+)\)""")
+private val SLUG = Regex("""[a-z0-9-]+""")
 
 internal fun goustoSlug(link: String): String? {
     val url = link.toHttpUrlOrNull() ?: return null
-    if (url.host !in GOUSTO_HOSTS || url.pathSegments.firstOrNull() != "cookbook") return null
-    return url.pathSegments.last().takeIf { it.isNotBlank() && url.pathSegments.size > 1 }
+    // Encoded segments, so an escaped slash or question mark can't reach another of Gousto's paths.
+    val segments = url.encodedPathSegments.filter { it.isNotEmpty() }
+    if (url.host !in GOUSTO_HOSTS || segments.size < 2 || segments.first() != "cookbook") return null
+    return segments.last().takeIf { SLUG.matches(it) }
 }
 
 internal fun goustoRecipe(json: String): PageRecipe? {

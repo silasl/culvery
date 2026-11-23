@@ -15,6 +15,17 @@ class GoustoReaderTest {
     }
 
     @Test
+    fun aTrailingSlashKeepsTheSlug() {
+        assertThat(goustoSlug("https://www.gousto.co.uk/cookbook/parsnip-crumble/")).isEqualTo("parsnip-crumble")
+    }
+
+    @Test
+    fun anEncodedSlashOrQuestionMarkHasNoSlug() {
+        assertThat(goustoSlug("https://www.gousto.co.uk/cookbook/x%2F..%2F..%2Fother")).isNull()
+        assertThat(goustoSlug("https://www.gousto.co.uk/cookbook/parsnip-crumble%3Fx=1")).isNull()
+    }
+
+    @Test
     fun anotherSiteHasNoSlug() {
         assertThat(goustoSlug("https://example.com/cookbook/parsnip-crumble")).isNull()
         assertThat(goustoSlug("https://www.gousto.co.uk/menu/parsnip-crumble")).isNull()
