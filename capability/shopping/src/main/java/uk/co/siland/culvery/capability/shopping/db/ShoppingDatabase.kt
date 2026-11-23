@@ -75,6 +75,87 @@ data class SeenEntity(
     val atMillis: Long,
 )
 
+/** A task of the Recipes list as last read; [position] is the order the source gave. */
+@Entity(tableName = "recipe")
+data class RecipeEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val note: String,
+    val position: Int,
+    val changedAtMillis: Long,
+) {
+    override fun toString() = "RecipeEntity(id=$id, position=$position)"
+}
+
+/** A recipe whose page could not be read; [why] is a `PageFailure` name, [changedAtMillis] the task's change it was tried at. */
+@Entity(tableName = "recipe_failure")
+data class RecipeFailureEntity(
+    @PrimaryKey val id: String,
+    val why: String,
+    val atMillis: Long,
+    val changedAtMillis: Long,
+)
+
+/** How the Recipes list stands; [slot] is always 0. */
+@Entity(tableName = "recipe_state")
+data class RecipeStateEntity(
+    @PrimaryKey val slot: Int = 0,
+    val listGone: Boolean,
+    val lastReadMillis: Long?,
+)
+
+@Dao
+interface RecipeDao {
+    @Query("SELECT * FROM recipe ORDER BY position")
+    fun recipes(): Flow<List<RecipeEntity>>
+
+    @Query("SELECT * FROM recipe ORDER BY position")
+    suspend fun recipesNow(): List<RecipeEntity>
+
+    @Query("DELETE FROM recipe")
+    suspend fun deleteRecipes()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecipes(rows: List<RecipeEntity>)
+
+    /** Keeps the row's place; the count is 0 when [id] is not there. */
+    @Query("UPDATE recipe SET title = :title, note = :note, changedAtMillis = :changedAtMillis WHERE id = :id")
+    suspend fun updateRecipe(id: String, title: String, note: String, changedAtMillis: Long): Int
+
+    @Query(
+        "INSERT INTO recipe (id, title, note, position, changedAtMillis) " +
+            "SELECT :id, :title, :note, COALESCE(MAX(position), -1) + 1, :changedAtMillis FROM recipe",
+    )
+    suspend fun insertRecipeLast(id: String, title: String, note: String, changedAtMillis: Long)
+
+    @Query("SELECT * FROM recipe_failure")
+    fun failures(): Flow<List<RecipeFailureEntity>>
+
+    @Query("SELECT * FROM recipe_failure")
+    suspend fun failuresNow(): List<RecipeFailureEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putFailure(row: RecipeFailureEntity)
+
+    @Query("DELETE FROM recipe_failure WHERE id = :id")
+    suspend fun deleteFailure(id: String)
+
+    @Query("DELETE FROM recipe_failure")
+    suspend fun deleteFailures()
+
+    @Query("SELECT * FROM recipe_state WHERE slot = 0")
+    fun state(): Flow<RecipeStateEntity?>
+
+    @Query("SELECT * FROM recipe_state WHERE slot = 0")
+    suspend fun stateNow(): RecipeStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putState(row: RecipeStateEntity)
+
+    @Query("DELETE FROM recipe_state")
+    suspend fun deleteState()
+}
+
 @Dao
 interface ShoppingDao {
     @Query("SELECT * FROM shopping_connection WHERE slot = 0")
@@ -198,12 +279,17 @@ interface ShoppingDao {
     suspend fun upsertSeen(row: SeenEntity)
 }
 
-/** v1. A later version ships a hand-written Migration, as the calendar's do. */
+/** v2 adds the recipe tables by the hand-written [SHOPPING_MIGRATION_1_2], as the calendar's migrations are. */
 @Database(
-    entities = [ConnectionEntity::class, ItemEntity::class, QueuedEntity::class, LearnedEntity::class, SeenEntity::class],
-    version = 1,
+    entities = [
+        ConnectionEntity::class, ItemEntity::class, QueuedEntity::class, LearnedEntity::class, SeenEntity::class,
+        RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class ShoppingDatabase : RoomDatabase() {
     abstract fun shoppingDao(): ShoppingDao
+
+    abstract fun recipeDao(): RecipeDao
 }

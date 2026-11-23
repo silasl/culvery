@@ -1,0 +1,68 @@
+package uk.co.siland.culvery.capability.shopping.recipes
+
+import androidx.room.withTransaction
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import uk.co.siland.culvery.capability.shopping.db.RecipeEntity
+import uk.co.siland.culvery.capability.shopping.db.RecipeFailureEntity
+import uk.co.siland.culvery.capability.shopping.db.RecipeStateEntity
+import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+
+/** A recipe's page that could not be read, and the task's change it was tried at. */
+data class RecipeFailure(val why: PageFailure, val atMillis: Long, val changedAtMillis: Long)
+
+/** The tablet's copy of the Recipes list, in shopping.db. As with `ShoppingStore`, its callers hold `ShoppingLock`. */
+@Singleton
+class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
+    private val dao = db.recipeDao()
+
+    val recipes: Flow<List<RecipeTask>> = dao.recipes().map { rows -> rows.map { it.toTask() } }
+
+    suspend fun recipesNow(): List<RecipeTask> = dao.recipesNow().map { it.toTask() }
+
+    /** Replaces the copy only when it differs (as `ShoppingStore.saveRead`), clears listGone, and drops failures whose task is gone or has changed. */
+    suspend fun saveRead(recipes: List<RecipeTask>, atMillis: Long) = db.withTransaction {
+        if (recipesNow() != recipes) {
+            dao.deleteRecipes()
+            dao.insertRecipes(
+                recipes.mapIndexed { position, task -> RecipeEntity(task.id, task.title, task.note, position, task.changedAt.toEpochMilli()) },
+            )
+        }
+        val changedAt = recipes.associate { it.id to it.changedAt.toEpochMilli() }
+        for (failure in dao.failuresNow()) {
+            if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
+        }
+        dao.putState(RecipeStateEntity(listGone = false, lastReadMillis = atMillis))
+    }
+
+    /** One task written or added by the wall: kept in place, or put last. */
+    suspend fun put(recipe: RecipeTask) = db.withTransaction {
+        val changedAt = recipe.changedAt.toEpochMilli()
+        if (dao.updateRecipe(recipe.id, recipe.title, recipe.note, changedAt) == 0) {
+            dao.insertRecipeLast(recipe.id, recipe.title, recipe.note, changedAt)
+        }
+    }
+
+    val failures: Flow<Map<String, RecipeFailure>> = dao.failures().map { rows -> rows.toFailures() }
+
+    suspend fun failuresNow(): Map<String, RecipeFailure> = dao.failuresNow().toFailures()
+
+    suspend fun failed(id: String, why: PageFailure, changedAtMillis: Long, atMillis: Long) =
+        dao.putFailure(RecipeFailureEntity(id, why.name, atMillis, changedAtMillis))
+
+    suspend fun clearFailure(id: String) = dao.deleteFailure(id)
+
+    val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }
+
+    suspend fun setListGone() = db.withTransaction {
+        dao.putState(RecipeStateEntity(listGone = true, lastReadMillis = dao.stateNow()?.lastReadMillis))
+    }
+}
+
+private fun RecipeEntity.toTask() = RecipeTask(id, title, note, Instant.ofEpochMilli(changedAtMillis))
+
+private fun List<RecipeFailureEntity>.toFailures() =
+    associate { it.id to RecipeFailure(PageFailure.valueOf(it.why), it.atMillis, it.changedAtMillis) }

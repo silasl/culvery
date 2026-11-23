@@ -34,12 +34,13 @@ data class StoredShopping(
 @Singleton
 class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
     private val dao = db.shoppingDao()
+    private val recipeDao = db.recipeDao()
 
     val connection: Flow<StoredShopping?> = dao.connection().map { it?.toStored() }
 
     suspend fun connectionNow(): StoredShopping? = dao.connectionNow()?.toStored()
 
-    /** Replaces any connection, healthy and not yet seeded. The old read goes, and so does any queue left over: off means an empty queue. */
+    /** Replaces any connection, healthy and not yet seeded. The old read (and the recipes' copy) goes, and so does any queue left over: off means an empty queue. */
     suspend fun connect(connection: Connection) = db.withTransaction {
         dao.putConnection(
             ConnectionEntity(
@@ -70,6 +71,9 @@ class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
     private suspend fun clearReadAndQueue() {
         dao.deleteItems()
         dao.deleteQueue()
+        recipeDao.deleteRecipes()
+        recipeDao.deleteFailures()
+        recipeDao.deleteState()
     }
 
     /** The open items as last read, in the provider's order. */

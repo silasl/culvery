@@ -9,6 +9,9 @@ plugins {
 android {
     // SampleShoppingProvider, for this module's tests and for the Tasks provider's and the debug app's.
     testFixtures { enable = true }
+    // MigrationTestHelper reads the exported schema JSON as assets. Robolectric reads the variant's assets, not
+    // test assets, so the schemas are debug assets: a few KB in the debug APK, nothing in release.
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 }
 
 dependencies {
@@ -27,6 +30,9 @@ dependencies {
     testFixturesImplementation(project(":core:ui"))
     testImplementation(libs.roborazzi.core)
     testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.room.testing)
+    // ShoppingMigrationTest drives MigrationTestHelper with the framework SQLite driver (see the calendar's Migrations.kt).
+    testImplementation(libs.androidx.sqlite.framework)
     // Settings' frame, for the Shopping page's screenshots.
     testImplementation(project(":core:setup"))
 }
