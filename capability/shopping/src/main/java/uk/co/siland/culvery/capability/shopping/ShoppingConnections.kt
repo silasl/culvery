@@ -5,8 +5,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import uk.co.siland.culvery.capability.shopping.recipes.RECIPES_ALREADY
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
+import uk.co.siland.culvery.capability.shopping.recipes.recipesAdded
 import uk.co.siland.culvery.core.access.AccessControl
 import uk.co.siland.culvery.core.access.mayManageConnections
 import uk.co.siland.culvery.core.plugin.AccountUse
@@ -17,6 +20,7 @@ import uk.co.siland.culvery.core.plugin.UnreachableException
 import uk.co.siland.culvery.core.plugin.WallClock
 import uk.co.siland.culvery.core.plugin.attempt
 import uk.co.siland.culvery.core.plugin.couldNotConnect
+import uk.co.siland.culvery.core.plugin.textKey
 
 private const val TAG = "ShoppingConnections"
 
@@ -30,6 +34,7 @@ class ShoppingConnections @Inject constructor(
     private val providers: Set<@JvmSuppressWildcards ShoppingProvider>,
     private val recipeSources: Set<@JvmSuppressWildcards RecipeSource>,
     private val recipes: RecipeStore,
+    private val recipeFiles: RecipeFiles,
     private val sync: ShoppingSync,
     private val lock: ShoppingLock,
     private val loop: ShoppingDrainLoop,
@@ -106,6 +111,43 @@ class ShoppingConnections @Inject constructor(
             Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})")
             toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
             false
+        }
+    }
+
+    /** Whether the tablet's recipes folder holds a recipe to add. */
+    suspend fun hasRecipeFiles(): Boolean = recipeFiles.any()
+
+    /**
+     * Adds a recipe for each file whose title isn't an open recipe's (24 §5.9). The files are read and the source called
+     * without the lock; each store write holds it. Null if the PIN was refused or the source failed, in which case what
+     * was added stays and the failure is shown instead of a count.
+     */
+    suspend fun addRecipeFiles(): Int? {
+        if (!mayConnect()) return null
+        val stored = store.connectionNow() ?: return null
+        val provider = providers.forConnection(stored.connection) ?: return null
+        val source = recipeSources.firstOrNull { it.providerId == stored.connection.providerId } ?: return null
+        val files = recipeFiles.read()
+        return attempt({
+            val known = source.recipes(stored.connection).recipes.mapTo(HashSet()) { textKey(it.title) }
+            var added = 0
+            for ((title, note) in files) {
+                if (!known.add(textKey(title))) continue
+                val task = source.addRecipe(stored.connection, title, note)
+                added++
+                val stillConnected = lock.withLock {
+                    val now = store.connectionNow()?.takeIf { it.connection.id == stored.connection.id }
+                    if (now != null) recipes.put(task)
+                    now != null
+                }
+                if (!stillConnected) break
+            }
+            toaster.show(if (added == 0) RECIPES_ALREADY else recipesAdded(added))
+            added
+        }) { e ->
+            Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})")
+            toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
+            null
         }
     }
 

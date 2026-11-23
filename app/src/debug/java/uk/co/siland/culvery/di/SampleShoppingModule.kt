@@ -8,8 +8,11 @@ import dagger.multibindings.IntoSet
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Singleton
+import uk.co.siland.culvery.capability.shopping.SAMPLE_RECIPES
+import uk.co.siland.culvery.capability.shopping.SampleRecipeReader
 import uk.co.siland.culvery.capability.shopping.SampleShoppingProvider
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.core.plugin.WallClock
 
@@ -26,6 +29,7 @@ object SampleShoppingModule {
         val provider = SampleShoppingProvider(open = listOf("Milk", "Bread", "Eggs"), clock = clock)
         val now = clock.nowMillis()
         HISTORY.forEach { (text, daysAgo) -> provider.tickedOn(text, Instant.ofEpochMilli(now).minus(Duration.ofDays(daysAgo))) }
+        SAMPLE_RECIPES.forEach { (title, note) -> provider.recipeFromAPhone(title, note) }
         return provider
     }
 
@@ -36,4 +40,9 @@ object SampleShoppingModule {
     @Provides
     @IntoSet
     fun asRecipeSource(sample: SampleShoppingProvider): RecipeSource = sample
+
+    /** Answers no recipe for any link, so the sample household's unreadable recipe stays unreadable without the network. */
+    @Provides
+    @IntoSet
+    fun asPageReader(): RecipePageReader = SampleRecipeReader()
 }

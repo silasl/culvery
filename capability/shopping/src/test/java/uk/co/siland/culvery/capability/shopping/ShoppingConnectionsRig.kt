@@ -2,8 +2,10 @@ package uk.co.siland.culvery.capability.shopping
 
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.core.access.AccessControl
 import uk.co.siland.culvery.core.access.Authorised
 import uk.co.siland.culvery.core.access.Identified
@@ -53,7 +55,8 @@ internal class ConnectionsRig(
     val access: FakeAccess = FakeAccess(),
     val toasts: ToastLog = ToastLog(),
     providers: Set<ShoppingProvider> = setOf(rig.provider),
+    files: RecipeFiles = RecipeFiles({ null }, Dispatchers.Unconfined),
 ) {
     val loop = ShoppingDrainLoop(rig.sync::drain, { rig.clock.nowMillis() }, scope)
-    val connections = ShoppingConnections(rig.store, providers, setOf(rig.provider), rig.recipes, rig.sync, rig.lock, loop, rig.learning, access, toasts, rig.clock, scope)
+    val connections = ShoppingConnections(rig.store, providers, setOf(rig.provider), rig.recipes, files, rig.sync, rig.lock, loop, rig.learning, access, toasts, rig.clock, scope)
 }

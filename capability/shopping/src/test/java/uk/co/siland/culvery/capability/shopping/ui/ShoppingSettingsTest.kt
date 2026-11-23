@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 import uk.co.siland.culvery.capability.shopping.FakeAccess
@@ -63,6 +64,7 @@ import uk.co.siland.culvery.capability.shopping.ShoppingStore
 import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ToastLog
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.access.CorePermissions
 import uk.co.siland.culvery.core.plugin.Connection
@@ -77,6 +79,7 @@ import uk.co.siland.culvery.core.ui.test.TouchModeRule
 import uk.co.siland.culvery.core.ui.test.assertClickablesHaveRoleAndLabel
 import uk.co.siland.culvery.core.ui.test.waitFor
 
+private val NO_FILES = RecipeFiles({ null }, Dispatchers.Unconfined)
 private const val FAMILY = "family@example.com"
 private const val SAM = "sam@example.com"
 private const val BLOCKED = "Connect Google Calendar first. Shopping uses the same account."
@@ -89,7 +92,7 @@ internal val GOOGLE_NAMED = SAMPLE_DESCRIPTOR.copy(displayName = "Google Tasks")
 /** The tags Settings › Shopping's taps carry; nothing else on the page can be pressed. */
 private val PAGE_TAGS = setOf(
     "shopping_use", "shopping_account_0", "shopping_account_1", "shopping_allow", "shopping_make_list", "shopping_clear",
-    "shopping_confirm_clear", "shopping_stop", "shopping_confirm_stop", "shopping_keep",
+    "shopping_confirm_clear", "shopping_stop", "shopping_confirm_stop", "shopping_keep", "shopping_recipe_files",
 )
 
 @RunWith(AndroidJUnit4::class)
@@ -98,11 +101,12 @@ class ShoppingSettingsTest {
     @get:Rule(order = 0) val touchMode = TouchModeRule()
     @get:Rule(order = 1) val closing = AfterTheScreen { rigs.forEach { it.close() } }
     @get:Rule(order = 2) val compose = createComposeRule()
+    @get:Rule(order = 3) val folder = TemporaryFolder()
     private val navigator = RecordingNavigator()
     private val rigs = mutableListOf<SettingsRig>()
 
-    private fun rig(accounts: ProviderAccounts = ProviderAccounts.Ready(listOf(FAMILY)), admin: Boolean = true) =
-        SettingsRig(accounts, admin).also { rigs += it }
+    private fun rig(accounts: ProviderAccounts = ProviderAccounts.Ready(listOf(FAMILY)), admin: Boolean = true, files: RecipeFiles = NO_FILES) =
+        SettingsRig(accounts, admin, files).also { rigs += it }
 
     private fun setContent(content: @Composable () -> Unit) = compose.setContent {
         CulveryTheme(dark = true) {
@@ -122,8 +126,48 @@ class ShoppingSettingsTest {
 
     private fun stateless(state: SettingsState, now: Long = NOW) = setContent { ShoppingSettings(state, now, false, ShoppingSettingsActions()) }
 
-    private fun on(rig: SettingsRig, health: ShoppingHealth = ShoppingHealth.OK, lastRead: Long? = NOW - 2 * 60_000) =
-        SettingsState.On(rig.provider, FAMILY, health, lastRead)
+    private fun on(rig: SettingsRig, health: ShoppingHealth = ShoppingHealth.OK, lastRead: Long? = NOW - 2 * 60_000, recipeFiles: Boolean = false) =
+        SettingsState.On(rig.provider, FAMILY, health, lastRead, recipeFiles)
+
+    private fun filesRig(vararg recipes: String): SettingsRig {
+        recipes.forEachIndexed { i, text -> folder.newFile("r$i.txt").writeText(text) }
+        val rig = rig(files = RecipeFiles({ folder.root }, Dispatchers.Unconfined))
+        runBlocking { rig.store.connect(rig.connection) }
+        return rig
+    }
+
+    @Test
+    fun theFilesButtonShowsOnlyWithFiles() {
+        val without = filesRig()
+        setHost(without)
+        awaitTag("shopping_stop")
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("shopping_recipe_files")).assertCountEquals(0)
+    }
+
+    @Test
+    fun theFilesButtonShowsWithFiles() {
+        val rig = filesRig("Lentil pie\nLentils (200g)")
+        setHost(rig)
+        awaitTag("shopping_recipe_files")
+        compose.onNodeWithTag("shopping_recipe_files").assertTextEquals("Add recipes from this tablet")
+        compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    @Test
+    fun itSaysHowManyWereAdded() {
+        val rig = filesRig("Lentil pie\nLentils (200g)", "Bean stew\nBeans (2 tins)")
+        setHost(rig)
+        awaitTag("shopping_recipe_files")
+
+        compose.onNodeWithTag("shopping_recipe_files").performClick()
+        awaitThat { rig.toasts.messages.size == 1 }
+        compose.onNodeWithTag("shopping_recipe_files").performClick()
+        awaitThat { rig.toasts.messages.size == 2 }
+
+        assertThat(rig.access.asked).hasSize(2)
+        assertThat(rig.toasts.messages).containsExactly("Added 2 recipes.", "Those recipes are already in the list.").inOrder()
+    }
 
     /** 15b §3: the account rows sit the Settings row gap apart. */
     @Test
@@ -447,7 +491,7 @@ private val PAGE_WIDTH = 760.dp
 private val PAGE_HEIGHT = 700.dp
 
 /** The real shopping classes over an in-memory database on real dispatchers, with the sample provider named Google Tasks. */
-internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean) {
+internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean, files: RecipeFiles) {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val db = Room.inMemoryDatabaseBuilder(context, ShoppingDatabase::class.java).allowMainThreadQueries().build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -461,7 +505,7 @@ internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean) {
     val toasts = ToastLog()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
     val loop = ShoppingDrainLoop(sync, clock, scope)
-    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), sync, lock, loop, learning, access, toasts, clock, scope)
+    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), files, sync, lock, loop, learning, access, toasts, clock, scope)
     val householdClock = HouseholdClock(flowOf(ZoneOffset.UTC), clock, scope, ticks = emptyFlow())
 
     /** Takes the shopping lock until [release] completes, so a write that needs it waits. */

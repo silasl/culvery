@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import uk.co.siland.culvery.capability.shopping.allow
 import uk.co.siland.culvery.capability.shopping.listGoneOnSettings
 import uk.co.siland.culvery.capability.shopping.permissionOnSettings
 import uk.co.siland.culvery.capability.shopping.problemLine
+import uk.co.siland.culvery.capability.shopping.recipes.ADD_RECIPE_FILES
 import uk.co.siland.culvery.capability.shopping.stayedAllowed
 import uk.co.siland.culvery.capability.shopping.stopQuestion
 import uk.co.siland.culvery.capability.shopping.stopUsing
@@ -100,9 +102,10 @@ internal sealed interface SettingsState {
         val account: String?,
         val health: ShoppingHealth,
         val lastReadMillis: Long?,
+        val recipeFiles: Boolean,
         val confirm: Confirm? = null,
     ) : SettingsState {
-        override fun toString() = "On(health=$health, lastReadMillis=$lastReadMillis, confirm=$confirm)"
+        override fun toString() = "On(health=$health, lastReadMillis=$lastReadMillis, recipeFiles=$recipeFiles, confirm=$confirm)"
     }
 }
 
@@ -115,6 +118,7 @@ internal class ShoppingSettingsActions(
     val onCancelConnect: () -> Unit = {},
     val onAllow: () -> Unit = {},
     val onMakeList: () -> Unit = {},
+    val onAddRecipeFiles: () -> Unit = {},
     val onAskClear: () -> Unit = {},
     val onConfirmClear: () -> Unit = {},
     val onAskStop: () -> Unit = {},
@@ -208,6 +212,9 @@ private fun On(state: SettingsState.On, service: String, busy: Boolean, nowMilli
             busy = busy, onKeep = actions.onKeep, onConfirm = actions.onConfirmClear,
         )
         null -> {
+            if (state.recipeFiles) {
+                HhButton(ADD_RECIPE_FILES, actions.onAddRecipeFiles, Modifier.testTag("shopping_recipe_files"), enabled = !busy, on = ButtonSurface.Bg)
+            }
             HhButton(CLEAR_SUGGESTIONS, actions.onAskClear, Modifier.testTag("shopping_clear"), enabled = !busy, on = ButtonSurface.Bg)
             HhButton(stopUsing(service), actions.onAskStop, Modifier.testTag("shopping_stop"), enabled = !busy, on = ButtonSurface.Bg)
         }
@@ -264,6 +271,7 @@ internal fun ShoppingSettingsHost(connections: ShoppingConnections, store: Shopp
     var step by remember { mutableStateOf<Step>(Step.Idle) }
     val action = rememberSingleAction(Unit) { e -> Log.w(TAG, "A shopping change failed (${e::class.simpleName})") }
     val nowMillis = rememberNowMillis(clock)
+    val recipeFiles by produceState(false, connections) { value = connections.hasRecipeFiles() }
     val stored = (known ?: return).stored
     LaunchedEffect(stored) { if (stored != null && step is Step.Finishing) step = Step.Idle }
     val offered = accounts ?: return
@@ -276,7 +284,7 @@ internal fun ShoppingSettingsHost(connections: ShoppingConnections, store: Shopp
             else -> SettingsState.Off(provider, offered)
         }
         else -> {
-            val on = SettingsState.On(provider, stored.connection.config[SHOPPING_CONFIG_ACCOUNT], stored.health, stored.lastReadMillis)
+            val on = SettingsState.On(provider, stored.connection.config[SHOPPING_CONFIG_ACCOUNT], stored.health, stored.lastReadMillis, recipeFiles)
             when (val s = step) {
                 is Step.Connecting -> SettingsState.Connecting(provider, s.account, s.existing)
                 is Step.Asking -> on.copy(confirm = s.confirm)
@@ -316,6 +324,7 @@ internal fun ShoppingSettingsHost(connections: ShoppingConnections, store: Shopp
                 }
             },
             onMakeList = { action.run { connections.remakeList() } },
+            onAddRecipeFiles = { action.run { connections.addRecipeFiles() } },
             onAskStop = { action.run { step = Step.Asking(Confirm.Stop(connections.queued())) } },
             onConfirmStop = {
                 action.run {

@@ -51,7 +51,7 @@ class ShoppingSettingsScreenshotTest {
         override fun Content() = content()
     }
 
-    private fun on(health: ShoppingHealth = ShoppingHealth.OK) = SettingsState.On(provider, FAMILY, health, now - 2 * 60_000)
+    private fun on(health: ShoppingHealth = ShoppingHealth.OK, recipeFiles: Boolean = false) = SettingsState.On(provider, FAMILY, health, now - 2 * 60_000, recipeFiles)
 
     private fun snap(name: String, dark: Boolean, state: SettingsState) {
         val pages = listOf(
@@ -93,6 +93,8 @@ class ShoppingSettingsScreenshotTest {
     @Test fun listGoneLight() = snap("settings_shopping_list_gone", false, on(ShoppingHealth.LIST_GONE))
     @Test fun accountGoneDark() = snap("settings_shopping_account_gone", true, on(ShoppingHealth.ACCOUNT_GONE))
     @Test fun accountGoneLight() = snap("settings_shopping_account_gone", false, on(ShoppingHealth.ACCOUNT_GONE))
+    @Test fun recipeFilesDark() = snap("settings_shopping_recipe_files", true, on(recipeFiles = true))
+    @Test fun recipeFilesLight() = snap("settings_shopping_recipe_files", false, on(recipeFiles = true))
     @Test fun stopDark() = snap("settings_shopping_stop", true, on().copy(confirm = Confirm.Stop(2)))
     @Test fun stopLight() = snap("settings_shopping_stop", false, on().copy(confirm = Confirm.Stop(2)))
 }

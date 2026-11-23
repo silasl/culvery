@@ -3,6 +3,7 @@ package uk.co.siland.culvery.capability.shopping
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -10,23 +11,30 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.core.access.CorePermissions
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.NeedsSignInException
+import uk.co.siland.culvery.core.plugin.UnreachableException
 
-/** 10 §4.10, §4.11: turning the list on and off, each behind an Admin's fresh PIN. */
+/** 10 Â§4.10, Â§4.11: turning the list on and off, each behind an Admin's fresh PIN. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class ShoppingConnectionsTest : ShoppingTestBase() {
+    @get:Rule val folder = TemporaryFolder()
+
     private val day = 24 * 60 * 60_000L
 
     private fun TestScope.connections(
         rig: ShoppingRig = rig(),
         access: FakeAccess = FakeAccess(),
         providers: Set<ShoppingProvider> = setOf(rig.provider),
-    ) = ConnectionsRig(rig, backgroundScope, access, providers = providers)
+        files: RecipeFiles = RecipeFiles({ null }, Dispatchers.Unconfined),
+    ) = ConnectionsRig(rig, backgroundScope, access, providers = providers, files = files)
 
     /** Lets the database's threads finish and runs what they unblock, with virtual time standing still. */
     private fun TestScope.pump() = repeat(100) {
@@ -181,6 +189,60 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
         assertThat(c.rig.store.queueNow().single().nextAtMillis).isEqualTo(60_000)
         assertThat(c.rig.recipes.listGone.first()).isFalse()
         assertThat(c.toasts.messages).isEmpty()
+    }
+
+    private fun recipeFiles() = RecipeFiles({ folder.root }, Dispatchers.Unconfined).also {
+        folder.newFile("a.txt").writeText("Lentil pie\nLentils (200g)")
+        folder.newFile("b.txt").writeText("Bean stew\nBeans (2 tins)")
+    }
+
+    @Test
+    fun recipeFilesAreAddedOnceOnly() = runTest {
+        val c = connections(files = recipeFiles())
+        c.rig.connect()
+
+        assertThat(c.connections.addRecipeFiles()).isEqualTo(2)
+        assertThat(c.connections.addRecipeFiles()).isEqualTo(0)
+
+        assertThat(c.rig.provider.calls.count { it == "addRecipe" }).isEqualTo(2)
+        assertThat(c.rig.recipes.recipesNow().map { it.title }).containsExactly("Lentil pie", "Bean stew").inOrder()
+        assertThat(c.rig.recipes.recipesNow().first().note).isEqualTo("Lentils (200g)")
+        assertThat(c.toasts.messages).containsExactly("Added 2 recipes.", "Those recipes are already in the list.").inOrder()
+        assertThat(c.access.asked).containsExactly(listOf(CorePermissions.CONNECTIONS_MANAGE), listOf(CorePermissions.CONNECTIONS_MANAGE))
+    }
+
+    @Test
+    fun aRecipeAlreadyInTheListIsNotAddedAgainWhateverItsCase() = runTest {
+        val c = connections(files = recipeFiles())
+        c.rig.connect()
+        c.rig.provider.recipeFromAPhone("  LENTIL  pie ", "")
+
+        assertThat(c.connections.addRecipeFiles()).isEqualTo(1)
+    }
+
+    @Test
+    fun aRefusedPinAddsNothing() = runTest {
+        val c = connections(access = FakeAccess(admin = false), files = recipeFiles())
+        c.rig.connect()
+
+        assertThat(c.connections.addRecipeFiles()).isNull()
+
+        assertThat(c.rig.provider.calls).isEmpty()
+        assertThat(c.rig.recipes.recipesNow()).isEmpty()
+        assertThat(c.toasts.messages).isEmpty()
+    }
+
+    @Test
+    fun aFailedAddKeepsWhatWasAddedAndShowsTheFailure() = runTest {
+        val c = connections(files = recipeFiles())
+        c.rig.connect()
+        // The listing is answered, then the first add fails.
+        c.rig.provider.duringRecipes = { c.rig.provider.failNext = UnreachableException("down") }
+
+        assertThat(c.connections.addRecipeFiles()).isNull()
+
+        assertThat(c.toasts.messages).containsExactly("Couldn’t reach the sample list — check the tablet’s Wi-Fi, then try again.")
+        assertThat(c.toasts.messages.single()).doesNotContain("Added")
     }
 
     @Test

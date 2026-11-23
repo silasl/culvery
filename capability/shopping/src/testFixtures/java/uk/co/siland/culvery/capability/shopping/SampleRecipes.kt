@@ -20,3 +20,28 @@ class SampleRecipeReader(val pages: MutableMap<String, PageRead> = mutableMapOf(
         return answer
     }
 }
+
+private val CHILLI_BUY = listOf(
+    "Beef mince (500g)", "Red onions (2)", "Garlic (3 cloves)", "Red pepper (2)", "Carrots (2)", "Chopped tomatoes (2 tins)",
+    "Kidney beans (2 tins)", "Tomato puree (2 tbsp)", "Beef stock (500ml)", "Rice (300g)", "Soured cream (150ml)", "Coriander (1 bunch)",
+)
+private val CHILLI_CUPBOARD = listOf("Olive oil (2 tbsp)", "Smoked paprika (2 tsp)", "Ground cumin (1 tsp)", "Chilli flakes (1 tsp)", "Lime (optional)")
+
+/** Invented recipes for the debug build's sample household: a tidy one, one long enough to scroll, and a link the sample reader can't read. */
+val SAMPLE_RECIPES: List<Pair<String, String>> = listOf(
+    "Chicken traybake" to """
+        https://example.com/chicken-traybake
+        Serves 4
+
+        Chicken thighs (600g)
+        Red onions (2)
+        Peppers (3)
+
+        Cupboard:
+        Olive oil (2 tbsp)
+        Paprika (1 tsp)
+        Lemon (optional)
+    """.trimIndent(),
+    "Sunday chilli" to "Serves 6\n\n" + CHILLI_BUY.joinToString("\n") + "\n\nCupboard:\n" + CHILLI_CUPBOARD.joinToString("\n"),
+    "https://example.com/mystery-stew" to "",
+)

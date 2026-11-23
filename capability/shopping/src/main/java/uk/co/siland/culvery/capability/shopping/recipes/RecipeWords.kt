@@ -1,5 +1,7 @@
 package uk.co.siland.culvery.capability.shopping.recipes
 
+import uk.co.siland.culvery.core.ui.plural
+
 // The recipes' screens (24 §5.6, §5.8). [service] is the provider's name, where the spec says "Google Tasks".
 
 const val RECIPES = "Recipes"
@@ -34,3 +36,9 @@ fun noIngredients(service: String) = "This recipe has no ingredients yet. Add th
 
 const val TRY_AGAIN = "Try again"
 const val CLOSE = "Close"
+
+const val ADD_RECIPE_FILES = "Add recipes from this tablet"
+
+fun recipesAdded(n: Int) = "Added ${plural(n.toLong(), "recipe")}."
+
+const val RECIPES_ALREADY = "Those recipes are already in the list."
