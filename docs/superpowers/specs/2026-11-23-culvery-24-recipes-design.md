@@ -205,7 +205,7 @@ One list for the house, with no screen of its own (my call):
 
 ### 5.9 The starter recipes
 - The user's nine links are in `culvery-notes/recipes/links.txt`. The builder writes the ready notes from them, tidied by hand, into the same folder (one text file per recipe: the name on the first line, then the note). The user has given the links for this, so fetching those pages is allowed. The Guardian page gives two recipes. The Gousto two are filled in from the check's saved answers.
-- **Loading them** (my call; the builder may choose a simpler route that keeps them out of the repository): the files are pushed to the tablet's `recipes` folder beside `sounds` (`getExternalFilesDir`), as sound files are. Settings › Shopping gains "Add recipes from this tablet", behind an Admin's fresh PIN, shown only when that folder holds files. It adds one task per file whose name isn't already a recipe, and says "Added {n} recipes." or "Those recipes are already in the list."
+- **Loading them** (my call; the builder may choose a simpler route that keeps them out of the repository): the files are pushed to the tablet's `recipes` folder beside `sounds` (`getExternalFilesDir`), as sound files are. Settings › Shopping gains "Add recipes from this tablet", behind an Admin's PIN (the signed-in session covers it), shown only when that folder holds files. It adds one task per file whose name isn't already a recipe, and says "Added {n} recipes." or "Those recipes are already in the list."
 - Nothing of the family's list is committed here.
 
 ### 5.10 What the household gives up (for the user to see)
