@@ -92,8 +92,11 @@ class SleepLayersTest {
     private var keyPresses = 0
     private val keyboard = object : SoftwareKeyboardController {
         var hides = 0
+        var shows = 0
 
-        override fun show() = Unit
+        override fun show() {
+            shows++
+        }
 
         override fun hide() {
             hides++
@@ -448,7 +451,7 @@ class SleepLayersTest {
         compose.assertClickablesHaveRoleAndLabel()
     }
 
-    /** Fails if a focused field keeps its focus, or the keyboard is left up, once the screen goes dark or to the night clock. */
+    /** Fails if a focused field keeps its focus or the keyboard is left up once the screen goes dark or to the night clock, or either comes back on waking. */
     @Test
     fun goingToSleepPutsTheKeyboardAway() {
         val field = FocusRequester()
@@ -470,7 +473,28 @@ class SleepLayersTest {
             screen = Screen.AWAKE
             settle()
             exactly(WAKE_GRACE_MS)
+            assertThat(focused).isFalse()
+            assertThat(keyboard.shows).isEqualTo(0)
         }
+    }
+
+    /** Fails if the shell takes focus or hides the keyboard while the wall stays awake, a recomposition included. */
+    @Test
+    fun stayingAwakeLeavesTheFieldFocused() {
+        val field = FocusRequester()
+        var focused = false
+        show(Screen.AWAKE) { BasicTextField("Milk", {}, Modifier.focusRequester(field).onFocusChanged { focused = it.isFocused }) }
+        compose.runOnIdle { field.requestFocus() }
+        settle()
+        assertThat(focused).isTrue()
+
+        toast = ToastMessage(1, "Event added.", "info")
+        settle()
+
+        compose.onNodeWithText("Event added.").assertExists()
+        assertThat(focused).isTrue()
+        assertThat(keyboard.hides).isEqualTo(0)
+        assertThat(keyboard.shows).isEqualTo(0)
     }
 
     /** Fails if the sleep layer sits below the alert (the waking tap would press it) or above the PIN pad. */
