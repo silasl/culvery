@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
@@ -43,6 +45,9 @@ import uk.co.siland.culvery.capability.shopping.QueuedKind
 import uk.co.siland.culvery.capability.shopping.ShoppingHealth
 import uk.co.siland.culvery.capability.shopping.ShoppingItem
 import uk.co.siland.culvery.capability.shopping.recipes.PageFailure
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeRow
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStatus
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesState
 import uk.co.siland.culvery.core.access.CorePermissions
 import uk.co.siland.culvery.core.plugin.LocalOverlayHost
 import uk.co.siland.culvery.core.plugin.LocalShellNavigator
@@ -317,6 +322,28 @@ class RecipesTest {
         assertThat(rig.access.asked).containsExactly(listOf(CorePermissions.CONNECTIONS_MANAGE))
         assertThat(rig.provider.calls).contains("remakeRecipes")
         assertThat(exists("recipes_make_list")).isFalse()
+    }
+
+    @Test
+    fun aRecipeThatCouldNotBeReadSaysSoInTheList() {
+        var danger = Color.Unspecified
+        val rows = listOf(RecipeRow("r1", "Fish pie", RecipeStatus.UNREADABLE), RecipeRow("r2", "Flapjack", RecipeStatus.CANT_REACH))
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                danger = Culvery.colors.danger
+                Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, {}, {}, {}) }
+            }
+        }
+
+        // TalkBack reads the name, then the words; the mark adds nothing.
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Fish pie", "Couldn’t read")
+        compose.onNodeWithTag("recipe_row_1").assertTextEquals("Flapjack", "Can’t reach")
+        for (words in listOf("Couldn’t read", "Can’t reach")) {
+            val input = textLayout(compose.onNode(hasText(words), useUnmergedTree = true)).layoutInput
+            assertThat(input.style.color).isEqualTo(danger)
+            assertThat(input.maxLines).isEqualTo(1)
+            assertThat(input.overflow).isEqualTo(TextOverflow.Ellipsis)
+        }
     }
 
     @Test

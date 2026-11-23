@@ -21,7 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uk.co.siland.culvery.capability.shopping.recipes.CANT_REACH
 import uk.co.siland.culvery.capability.shopping.recipes.CLOSE
+import uk.co.siland.culvery.capability.shopping.recipes.COULDNT_READ
 import uk.co.siland.culvery.capability.shopping.recipes.MAKE_RECIPES_LIST
 import uk.co.siland.culvery.capability.shopping.recipes.READING
 import uk.co.siland.culvery.capability.shopping.recipes.RECIPES
@@ -105,7 +107,11 @@ private fun RecipeListRow(row: RecipeRow, tag: String, onOpen: () -> Unit) {
         Text(row.title, style = style, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         when (row.status) {
             RecipeStatus.READING -> Text(READING, style = style, color = c.mute, maxLines = 1)
-            RecipeStatus.UNREADABLE, RecipeStatus.CANT_REACH -> HhIcon(Icons.WARNING, size = ShoppingDimens.warning, tint = c.danger)
+            RecipeStatus.UNREADABLE, RecipeStatus.CANT_REACH -> {
+                HhIcon(Icons.WARNING, size = ShoppingDimens.warning, tint = c.danger)
+                val words = if (row.status == RecipeStatus.UNREADABLE) COULDNT_READ else CANT_REACH
+                Text(words, style = style, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             RecipeStatus.READY, RecipeStatus.EMPTY -> Unit
         }
     }
