@@ -442,7 +442,8 @@ internal fun ShoppingTabHost(
             RecipeScreenHost(
                 now.id, recipes, actions, intake, toaster, shown.service, scope,
                 onGone = { showing = Showing.Recipes },
-                onAdded = { showing = Showing.Tab },
+                // An add that ends after this screen was left must not move whatever shows now.
+                onAdded = { if (showing === now) showing = Showing.Tab },
                 onClose = { showing = Showing.Recipes },
             )
             return

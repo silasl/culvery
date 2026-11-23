@@ -170,6 +170,32 @@ class RecipesTest {
     }
 
     @Test
+    fun anAddThatEndsAfterCloseLeavesTheNextRecipeShowing() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        rig.recipe("Bean stew", "Beans (2 tins)")
+        show(rig)
+        openRecipe(0)
+        // The add waits at the lock while its screen is closed and another recipe opened.
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        rig.scope.launch { rig.lock.withLock { held.complete(Unit); release.await() } }
+        runBlocking { held.await() }
+        compose.onNodeWithTag("recipe_add").performClick()
+        compose.onNodeWithTag("recipe_close").performClick()
+        waitForTag("recipe_row_1")
+        compose.onNodeWithTag("recipe_row_1").performClick()
+        waitForTag("recipe_screen")
+
+        release.complete(Unit)
+        compose.waitFor { rig.toasts.messages.isNotEmpty() }
+        compose.waitForIdle()
+
+        assertThat(exists("recipe_screen")).isTrue()
+        assertThat(exists("shopping_field")).isFalse()
+    }
+
+    @Test
     fun toBuyStartsTickedAndCupboardUnticked() {
         val rig = rig()
         rig.recipe("Chilli", CHILLI)
