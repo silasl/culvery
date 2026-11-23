@@ -1198,7 +1198,8 @@ The tablet ran the release from 9ca5850a. Everything was read over adb; nothing 
   - Close on a recipe goes back to the Recipes list.
   - A recipe that couldn't be read says "Couldn’t read" or "Can’t reach" after its mark in the list, and TalkBack reads it after the name. With a very long name the name is cut short, not the words.
   - A keyboard left up (seen on the tablet: add an item on the Shopping tab and walk away) is put away, and its field loses focus, when the wall sleeps or goes to its night clock. It does not come back on waking.
-- **Still to rule on:** typing on the on-screen keyboard does not count as using the wall, so the wall can sleep, and now take the keyboard, under someone still typing; what they typed is kept.
+- **Ruled and fixed (640cf7ee):** typing into any field counts as using the wall, as a touch does; a change the app makes to a field does not. On the emulator, a letter every 30 seconds for three and a half minutes kept the wall awake and the keyboard up; it slept two minutes after the last letter and the keyboard went.
+- **Seen in the build, to watch:** `DoorSettingsPageTest.aShorterKeepConfirmsThenAsksAFreshPin` and `DisplaySettingsPageTest.aPreviewEndingAtMidnightTurnsTheSwitchOff` each failed once in a full run and passed on every run after; neither involves this work.
 - **Cut from the spec, as planned:** no amounts on the shopping list; no adding up across recipes; no editing a recipe at the wall; nothing on the Home card; no inventory.
 - **Put back:** the font size (1.0); the test file removed. The sample list keeps nothing across a restart.
 
