@@ -111,33 +111,42 @@ class RecipeIntake @Inject constructor(
                 if (!mayRead()) return
                 val page = readPage(task.id, link)
                 if (!holds(connectionId)) return
-                when (page) {
-                    is PageRead.Failed -> {
-                        val why = page.why
-                        guarded(connectionId) { recipes.failed(task.id, why, task.changedAt.toEpochMilli(), clock.nowMillis()) } ?: return
-                        Log.w(TAG, "page failed (${why.name})")
-                    }
+                val why = when (page) {
+                    is PageRead.Failed -> page.why
                     is PageRead.Found -> {
                         val chosen = page.recipes.firstOrNull { textKey(it.name) == textKey(task.title) } ?: page.recipes.first()
                         val keys = cupboardKeys(tasks.filter { it.id != task.id }.map { parseNote(it.title, it.note) })
                         val title = if (takesPageName(task.title, link)) chosen.name else task.title
-                        val written = source.writeRecipe(conn, task.id, title, writeNote(noteFrom(link, chosen, keys)), readAt = task.changedAt)
-                        if (written == null) {
-                            Log.i(TAG, "write skipped, changed")
-                            continue
-                        }
-                        guarded(connectionId) { recipes.put(written) } ?: return
-                        tasks[at] = written
-                        added += written
-                        for (other in page.recipes) {
-                            if (other === chosen || tasks.any { textKey(it.title) == textKey(other.name) }) continue
-                            if (!holds(connectionId)) return
-                            val made = source.addRecipe(conn, other.name, writeNote(noteFrom(link, other, keys)))
-                            guarded(connectionId) { recipes.put(made) } ?: return
-                            tasks += made
-                            added += made
+                        val text = writeNote(noteFrom(link, chosen, keys))
+                        // A note that reads back with no ingredients would be waiting again, so the page would be read and written every pass.
+                        if (parseNote(title, text).ingredients.isEmpty()) {
+                            PageFailure.NO_RECIPE
+                        } else {
+                            val written = source.writeRecipe(conn, task.id, title, text, readAt = task.changedAt)
+                            if (written == null) {
+                                Log.i(TAG, "write skipped, changed")
+                                continue
+                            }
+                            guarded(connectionId) { recipes.put(written) } ?: return
+                            tasks[at] = written
+                            added += written
+                            for (other in page.recipes) {
+                                if (other === chosen || tasks.any { textKey(it.title) == textKey(other.name) }) continue
+                                val otherText = writeNote(noteFrom(link, other, keys))
+                                if (parseNote(other.name, otherText).ingredients.isEmpty()) continue
+                                if (!holds(connectionId)) return
+                                val made = source.addRecipe(conn, other.name, otherText)
+                                guarded(connectionId) { recipes.put(made) } ?: return
+                                tasks += made
+                                added += made
+                            }
+                            null
                         }
                     }
+                }
+                if (why != null) {
+                    guarded(connectionId) { recipes.failed(task.id, why, task.changedAt.toEpochMilli(), clock.nowMillis()) } ?: return
+                    Log.w(TAG, "page failed (${why.name})")
                 }
             }
         } finally {

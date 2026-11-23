@@ -198,6 +198,40 @@ class RecipeIntakeTest : ShoppingTestBase() {
     }
 
     @Test
+    fun aRecipeWithNoIngredientsIsAFailureAndNotRewritten() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe("Bean stew"), recipe("Flatbread"))
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        repeat(3) {
+            rig.intake.check()
+            advanceTimeBy(RECIPE_SETTLE_MS)
+        }
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.provider.calls.filter { it.startsWith("write") || it == "addRecipe" }).isEmpty()
+        assertThat(rig.recipes.failuresNow()[task.id]?.why).isEqualTo(PageFailure.NO_RECIPE)
+        assertThat(rig.onPhone().single().note).isEqualTo(LINK)
+    }
+
+    @Test
+    fun aRecipeWhoseOnlyLineDoesNotReadBackIsAFailureAndIsNotAdded() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe("Odd dish", "Cupboard" to ""))
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"), recipe("Odd dish", "Cupboard" to ""))
+        val odd = rig.provider.recipeFromAPhone("", LINK)
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.failuresNow().keys).containsExactly(odd.id)
+        assertThat(rig.onPhone().map { it.title }).containsExactly("", "Lentil soup").inOrder()
+        assertThat(rig.provider.calls).doesNotContain("addRecipe")
+    }
+
+    @Test
     fun tryAgainReadsAtOnce() = runTest {
         val rig = connected()
         val task = rig.provider.recipeFromAPhone("", LINK)
