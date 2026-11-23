@@ -329,4 +329,89 @@ class ShoppingActionsTest : ShoppingTestBase() {
         assertThat(actions.undoable.value).isNull()
     }
 
+    @Test
+    fun aRecipesNamesShowInTheRecipesOrder() = runTest {
+        val rig = rig(open = listOf("Milk"))
+        rig.connect()
+        rig.sync.check()
+        assertThat(rig.actions().addFromRecipe(listOf("Mince", "Onions", "Peppers"))).isEqualTo(RecipeAdd.Added(3))
+        val shownTexts = shown(rig.store.itemsNow(), rig.store.queueNow(), null).map { it.text }
+        assertThat(shownTexts).containsExactly("Mince", "Onions", "Peppers", "Milk").inOrder()
+        rig.sync.check()
+        assertThat(rig.openTexts()).containsExactly("Mince", "Onions", "Peppers", "Milk").inOrder()
+    }
+
+    @Test
+    fun anOpenMatchIsSkipped() = runTest {
+        val rig = rig(open = listOf("Milk"))
+        rig.readTheList()
+        assertThat(rig.actions().addFromRecipe(listOf("milk", "Mince"))).isEqualTo(RecipeAdd.Added(1))
+        assertThat(rig.store.queueNow().map { it.text }).containsExactly("Mince")
+    }
+
+    @Test
+    fun aSecondAddOfTheSameNamesAddsNothing() = runTest {
+        val rig = rig()
+        rig.connect()
+        val actions = rig.actions()
+        assertThat(actions.addFromRecipe(listOf("Mince", "Onions", "mince"))).isEqualTo(RecipeAdd.Added(2))
+        assertThat(actions.addFromRecipe(listOf("Mince", "Onions"))).isEqualTo(RecipeAdd.Added(0))
+        assertThat(rig.store.queueNow()).hasSize(2)
+    }
+
+    @Test
+    fun seventeenNamesAreNotRateLimited() = runTest {
+        val rig = rig()
+        rig.connect()
+        val toasts = ToastLog()
+        assertThat(rig.actions(toasts).addFromRecipe(List(17) { "Item $it" })).isEqualTo(RecipeAdd.Added(17))
+        assertThat(toasts.messages).isEmpty()
+    }
+
+    @Test
+    fun aRecipeThatWontFitAddsNothing() = runTest {
+        val rig = rig()
+        rig.connect()
+        repeat(QUEUE_MAX - 2) { rig.enqueue(QueuedKind.ADD, "k$it", "Item $it") }
+        assertThat(rig.actions().addFromRecipe(listOf("Mince", "Onions", "Peppers"))).isEqualTo(RecipeAdd.Full)
+        assertThat(rig.store.queueNow()).hasSize(QUEUE_MAX - 2)
+    }
+
+    @Test
+    fun aRecipeAddTeachesNothing() = runTest {
+        val rig = rig()
+        rig.connect()
+        rig.actions().addFromRecipe(listOf("Mince"))
+        rig.sync.check()
+        rig.sync.check()
+        assertThat(rig.learning.learned.first().map { it.key }).doesNotContain("mince")
+    }
+
+    @Test
+    fun aNameTheHouseAlreadyKnowsKeepsItsCount() = runTest {
+        val rig = rig()
+        rig.connect()
+        val actions = rig.actions()
+        actions.add("Mince")
+        rig.sync.check()
+        val mince = rig.store.itemsNow().single()
+        actions.tick(ShownItem(mince.id, "Mince", ticked = false, queued = false))
+        val before = rig.learning.learned.first().single { it.key == "mince" }.count
+        assertThat(actions.addFromRecipe(listOf("Mince"))).isEqualTo(RecipeAdd.Added(1))
+        rig.sync.check()
+        assertThat(rig.learning.learned.first().single { it.key == "mince" }.count).isEqualTo(before)
+    }
+
+    @Test
+    fun aNameJustTickedOffIsNotMatchedToTheTickedItem() = runTest {
+        val rig = rig(open = listOf("Milk"))
+        rig.readTheList()
+        val actions = rig.actions()
+        actions.tick(milk)
+        assertThat(actions.addFromRecipe(listOf("Milk"))).isEqualTo(RecipeAdd.Added(1))
+        rig.sync.check()
+        val open = rig.provider.items(rig.conn)
+        assertThat(open.map { it.text }).containsExactly("Milk")
+        assertThat(open.single().id).isNotEqualTo("g1")
+    }
 }

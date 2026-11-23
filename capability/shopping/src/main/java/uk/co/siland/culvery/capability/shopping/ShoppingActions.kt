@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uk.co.siland.culvery.capability.shopping.db.QueuedEntity
 import uk.co.siland.culvery.core.plugin.ApplicationScope
 import uk.co.siland.culvery.core.plugin.ToastAction
 import uk.co.siland.culvery.core.plugin.Toaster
@@ -53,6 +54,15 @@ sealed interface AddResult {
     data object Full : AddResult
 }
 
+/** What adding a recipe's ingredients did. */
+sealed interface RecipeAdd {
+    /** [count] names were queued; none if each was already open or repeated. */
+    data class Added(val count: Int) : RecipeAdd
+
+    /** The rest wouldn't fit in the queue, so none were queued. */
+    data object Full : RecipeAdd
+}
+
 /** Adding, ticking and taking a tick back (10 §4.6, §4.8). Each change is queued, then sent by [ShoppingDrainLoop]. */
 @Singleton
 class ShoppingActions @Inject constructor(
@@ -83,8 +93,37 @@ class ShoppingActions @Inject constructor(
      */
     suspend fun add(text: String): AddResult = lock.withLock { addLocked(text) }
 
+    /**
+     * Queues the names of a recipe's chosen ingredients, none learned and none rate-limited. Names already open on the
+     * list or repeated are left out; if the rest won't fit in the queue, nothing is queued.
+     */
+    suspend fun addFromRecipe(names: List<String>): RecipeAdd = lock.withLock {
+        val queue = store.queueNow()
+        val rows = shown(store.itemsNow(), queue, undoable.value)
+        val open = rows.filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) }
+        val fresh = names.map(::cleaned).filter { it.isNotEmpty() && open.add(textKey(it)) }
+        if (queue.size + fresh.size > QUEUE_MAX) return@withLock RecipeAdd.Full
+        if (fresh.isEmpty()) return@withLock RecipeAdd.Added(0)
+        val now = clock.nowMillis()
+        store.inTransaction {
+            fresh.asReversed().forEach { store.enqueue(QueuedKind.ADD, newShoppingKey(), null, it, now, excludeIds(queue, it)) }
+        }
+        loop.wake()
+        RecipeAdd.Added(fresh.size)
+    }
+
+    private fun cleaned(text: String) = text.trim().take(ADD_MAX_CHARS).trimEnd()
+
+    /** The ids of items this add must never be matched to: those the house just ticked off (10 §4.6). */
+    private suspend fun excludeIds(queue: List<QueuedEntity>, cleaned: String): String? {
+        val key = textKey(cleaned)
+        val ticking = queue.filter { it.kind == QueuedKind.TICK.name && textKey(it.text) == key }.mapNotNull { it.itemId }
+        val undoing = undoable.value?.takeIf { textKey(it.text) == key }?.let { it.itemId ?: store.idOfSentAdd(it.clientKey) }
+        return joinIds((ticking + listOfNotNull(undoing)).toSet())
+    }
+
     private suspend fun addLocked(text: String): AddResult {
-        val cleaned = text.trim().take(ADD_MAX_CHARS).trimEnd()
+        val cleaned = cleaned(text)
         if (cleaned.isEmpty()) return AddResult.Empty
         val key = textKey(cleaned)
         val queue = store.queueNow()
@@ -102,11 +141,9 @@ class ShoppingActions @Inject constructor(
         }
         if (queue.size >= QUEUE_MAX && store.connectionNow()?.health in UNFIXED_HEALTHS) return AddResult.Full
 
-        // This add must never be matched to an item the house just ticked off (10 §4.6).
-        val ticking = queue.filter { it.kind == QueuedKind.TICK.name && textKey(it.text) == key }.mapNotNull { it.itemId }
-        val undoing = undoable.value?.takeIf { textKey(it.text) == key }?.let { it.itemId ?: store.idOfSentAdd(it.clientKey) }
+        val exclude = excludeIds(queue, cleaned)
         store.inTransaction {
-            store.enqueue(QueuedKind.ADD, newShoppingKey(), null, cleaned, now, joinIds((ticking + listOfNotNull(undoing)).toSet()))
+            store.enqueue(QueuedKind.ADD, newShoppingKey(), null, cleaned, now, exclude)
             learning.added(cleaned)
         }
         recentAdds.addLast(now)
