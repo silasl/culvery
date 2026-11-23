@@ -89,8 +89,9 @@ class ShoppingConnections @Inject constructor(
     }
 
     /** Makes the Recipes list again and clears the tablet's copy, leaving the shopping list's health and queue; false if refused or failed. */
-    suspend fun remakeRecipes(): Boolean =
-        withRecipeSource(false, { e -> Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})") }) { stored, source ->
+    suspend fun remakeRecipes(): Boolean {
+        if (!mayConnect()) return false
+        return withRecipeSource(false, { e -> Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})") }) { stored, source ->
             val entries = source.remakeRecipes(stored.connection)
             lock.withLock {
                 val now = store.connectionNow(stored.connection.id) ?: return@withLock false
@@ -99,13 +100,15 @@ class ShoppingConnections @Inject constructor(
                 true
             }
         }
+    }
 
     /** Whether the tablet's recipes folder holds a recipe to add. */
     suspend fun hasRecipeFiles(): Boolean = recipeFiles.any()
 
     /** Adds a recipe for each file whose title isn't an open recipe's (24 §5.9); the count, or null if refused or failed, keeping what was added. */
-    suspend fun addRecipeFiles(): Int? =
-        withRecipeSource(null, { e -> Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})") }) { stored, source ->
+    suspend fun addRecipeFiles(): Int? {
+        if (access.authorise(ShoppingPermissions.ADD_RECIPES) == null) return null
+        return withRecipeSource(null, { e -> Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})") }) { stored, source ->
             val files = recipeFiles.read()
             val read = source.recipes(stored.connection)
             // The read may have found or made the list: the adds need its entries.
@@ -123,14 +126,14 @@ class ShoppingConnections @Inject constructor(
             toaster.show(if (added == 0) RECIPES_ALREADY else recipesAdded(added))
             added
         }
+    }
 
-    /** [block] with the connection and its recipe source, behind an Admin's PIN; else [orElse], after [logFailure] and a toast if it threw. */
+    /** [block] with the connection and its recipe source; else [orElse], after [logFailure] and a toast if it threw. */
     private suspend inline fun <T> withRecipeSource(
         orElse: T,
         logFailure: (Exception) -> Unit,
         block: (StoredShopping, RecipeSource) -> T,
     ): T {
-        if (!mayConnect()) return orElse
         val stored = store.connectionNow() ?: return orElse
         val provider = providers.forConnection(stored.connection) ?: return orElse
         val source = recipeSources.forConnection(stored.connection) ?: return orElse

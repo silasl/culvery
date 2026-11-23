@@ -209,7 +209,8 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
         assertThat(c.rig.recipes.recipesNow().map { it.title }).containsExactly("Lentil pie", "Bean stew").inOrder()
         assertThat(c.rig.recipes.recipesNow().first().note).isEqualTo("Lentils (200g)")
         assertThat(c.toasts.messages).containsExactly("Added 2 recipes.", "Those recipes are already in the list.").inOrder()
-        assertThat(c.access.asked).containsExactly(listOf(CorePermissions.CONNECTIONS_MANAGE), listOf(CorePermissions.CONNECTIONS_MANAGE))
+        assertThat(c.access.asked).containsExactly(listOf(ShoppingPermissions.ADD_RECIPES), listOf(ShoppingPermissions.ADD_RECIPES))
+        assertThat(c.access.labels).containsExactly(null, null)
     }
 
     @Test
@@ -255,6 +256,7 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
 
         assertThat(c.connections.addRecipeFiles()).isNull()
 
+        assertThat(c.access.asked).containsExactly(listOf(ShoppingPermissions.ADD_RECIPES))
         assertThat(c.rig.provider.calls).isEmpty()
         assertThat(c.rig.recipes.recipesNow()).isEmpty()
         assertThat(c.toasts.messages).isEmpty()
