@@ -94,6 +94,7 @@ dependencies {
     implementation(project(":provider:calendar-google"))
     implementation(project(":provider:calendar-midsussex"))
     implementation(project(":provider:shopping-google-tasks"))
+    implementation(project(":provider:shopping-recipes-web"))
     implementation(project(":provider:weather-openmeteo"))
     // Sample data only, in debug builds.
     debugImplementation(project(":provider:calendar-fake"))

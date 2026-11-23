@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "data": {
+    "entry": {
+      "title": "Parsnip and quince crumble",
+      "ingredients": [
+        { "label": "Quince paste (40g)", "name": "quince paste", "gousto_uuid": "id-quince" },
+        { "label": "Hard cheese (40g) x0", "name": "hard cheese", "gousto_uuid": "id-cheese" },
+        { "label": "Parsnip", "name": "parsnip", "gousto_uuid": "id-parsnip" },
+        { "label": "Oat flakes", "name": "oat flakes", "gousto_uuid": "id-oats" }
+      ],
+      "basics": [
+        { "title": "Olive oil", "slug": "olive-oil" },
+        { "title": "Water", "slug": "water" },
+        { "title": "Salt", "slug": "salt" }
+      ],
+      "portion_sizes": [
+        {
+          "portions": 2,
+          "ingredients_skus": [
+            { "id": "id-quince", "quantities": { "in_box": 1 } },
+            { "id": "id-parsnip", "quantities": { "in_box": 1 } }
+          ]
+        },
+        {
+          "portions": 4,
+          "ingredients_skus": [
+            { "id": "id-quince", "quantities": { "in_box": 1 } },
+            { "id": "id-cheese", "quantities": { "in_box": 2 } },
+            { "id": "id-parsnip", "quantities": { "in_box": 2 } },
+            { "id": "id-oats", "quantities": { "in_box": 1 } }
+          ]
+        }
+      ]
+    }
+  }
+}

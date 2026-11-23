@@ -1,0 +1,33 @@
+package uk.co.siland.culvery.provider.shopping_recipes_web
+
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uk.co.siland.culvery.capability.shopping.recipes.PageFailure
+import uk.co.siland.culvery.capability.shopping.recipes.PageRead
+import uk.co.siland.culvery.capability.shopping.recipes.PageRecipe
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
+
+/** Holds the app's one [SafeFetch], so one fetch at a time holds across every link. */
+@Singleton
+class WebRecipeReader internal constructor(private val fetch: SafeFetch) : RecipePageReader {
+    @Inject
+    constructor() : this(SafeFetch())
+
+    override suspend fun read(link: String): PageRead {
+        val slug = goustoSlug(link)
+        val fetched = if (slug != null) fetch.get(GOUSTO_RECIPE_URL + slug, setOf("application/json")) else fetch.get(link)
+        return when (fetched) {
+            Fetched.Unreachable -> PageRead.Failed(PageFailure.CANT_REACH)
+            is Fetched.Refused -> PageRead.Failed(PageFailure.REFUSED)
+            is Fetched.Page -> {
+                val recipes = withContext(Dispatchers.Default) { recipesFrom(fetched.text, gousto = slug != null) }
+                if (recipes.isEmpty()) PageRead.Failed(PageFailure.NO_RECIPE) else PageRead.Found(recipes)
+            }
+        }
+    }
+
+    private fun recipesFrom(text: String, gousto: Boolean): List<PageRecipe> =
+        if (gousto) listOfNotNull(goustoRecipe(text)) else recipesIn(text)
+}
