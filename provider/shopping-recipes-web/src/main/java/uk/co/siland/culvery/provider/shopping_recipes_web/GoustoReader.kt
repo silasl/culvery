@@ -33,9 +33,9 @@ internal fun goustoRecipe(json: String): PageRecipe? {
         null
     } ?: return null
     val title = entry.text("title")?.takeIf { it.isNotBlank() } ?: return null
-    val size = entry.list("portion_sizes").filterIsInstance<JsonObject>()
-        .filter { it.int("portions") != null }
-        .let { sizes -> sizes.firstOrNull { it.int("portions") == PREFERRED_PORTIONS } ?: sizes.maxByOrNull { it.int("portions")!! } }
+    val (size, portions) = entry.list("portion_sizes").filterIsInstance<JsonObject>()
+        .mapNotNull { size -> size.int("portions")?.let { size to it } }
+        .let { sizes -> sizes.firstOrNull { it.second == PREFERRED_PORTIONS } ?: sizes.maxByOrNull { it.second } }
         ?: return null
     val labels = entry.list("ingredients").filterIsInstance<JsonObject>().associateBy { it.text("gousto_uuid") }
     val bought = size.list("ingredients_skus").filterIsInstance<JsonObject>().mapNotNull { sku ->
@@ -49,7 +49,7 @@ internal fun goustoRecipe(json: String): PageRecipe? {
         .filter { it.isNotEmpty() && !it.equals("water", ignoreCase = true) }
         .map { ReadIngredient(it, "", Aside.BASIC) }
     if (bought.isEmpty() && basics.isEmpty()) return null
-    return PageRecipe(title, size.int("portions").toString(), bought + basics)
+    return PageRecipe(title, portions.toString(), bought + basics)
 }
 
 private fun amount(bracket: String?, inBox: Int): String = when {

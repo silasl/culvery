@@ -27,6 +27,7 @@ import uk.co.siland.culvery.core.net.withUserAgent
 private const val TAG = "RecipesWeb"
 private const val MAX_BYTES = 2L * 1024 * 1024
 private const val MAX_REDIRECTS = 5
+private val TIME_LIMIT: Duration = Duration.ofSeconds(15)
 private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 private const val USER_AGENT =
     "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
@@ -49,7 +50,7 @@ internal data class FetchRules(
     val port: Int? = 443,
     val allowLiteralHosts: Boolean = false,
     val types: Set<String> = setOf("text/html"),
-    val timeLimit: Duration = Duration.ofSeconds(15),
+    val timeLimit: Duration = TIME_LIMIT,
 )
 
 internal fun checkUrl(url: HttpUrl, rules: FetchRules): FetchRefusal? = when {
@@ -125,10 +126,7 @@ internal class PublicDns(
         delegate.lookup(hostname).also { addresses -> if (!addresses.all(allowed)) throw NotPublic() }
 }
 
-/**
- * The one fetch of a link a person supplied (spec 5.3): it never reaches the tablet or the home network. The
- * constructor taking a client is for tests; the injected one is the locked-down client with [FetchRules]' defaults.
- */
+/** The one fetch of a link a person supplied (spec 5.3): it never reaches the tablet or the home network. */
 @Singleton
 internal class SafeFetch(private val client: OkHttpClient, private val rules: FetchRules = FetchRules()) {
     @Inject
@@ -184,7 +182,7 @@ internal class SafeFetch(private val client: OkHttpClient, private val rules: Fe
             .followRedirects(false)
             .followSslRedirects(false)
             .proxy(Proxy.NO_PROXY)
-            .callTimeout(Duration.ofSeconds(15))
+            .callTimeout(TIME_LIMIT)
             .dns(dns)
             .cookieJar(CookieJar.NO_COOKIES)
             .cache(null)

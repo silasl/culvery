@@ -17,17 +17,22 @@ class WebRecipeReader internal constructor(private val fetch: SafeFetch) : Recip
 
     override suspend fun read(link: String): PageRead {
         val slug = goustoSlug(link)
-        val fetched = if (slug != null) fetch.get(GOUSTO_RECIPE_URL + slug, setOf("application/json")) else fetch.get(link)
+        val fetched: Fetched
+        val parse: (String) -> List<PageRecipe>
+        if (slug != null) {
+            fetched = fetch.get(GOUSTO_RECIPE_URL + slug, setOf("application/json"))
+            parse = { listOfNotNull(goustoRecipe(it)) }
+        } else {
+            fetched = fetch.get(link)
+            parse = ::recipesIn
+        }
         return when (fetched) {
             Fetched.Unreachable -> PageRead.Failed(PageFailure.CANT_REACH)
             is Fetched.Refused -> PageRead.Failed(PageFailure.REFUSED)
             is Fetched.Page -> {
-                val recipes = withContext(Dispatchers.Default) { recipesFrom(fetched.text, gousto = slug != null) }
+                val recipes = withContext(Dispatchers.Default) { parse(fetched.text) }
                 if (recipes.isEmpty()) PageRead.Failed(PageFailure.NO_RECIPE) else PageRead.Found(recipes)
             }
         }
     }
-
-    private fun recipesFrom(text: String, gousto: Boolean): List<PageRecipe> =
-        if (gousto) listOfNotNull(goustoRecipe(text)) else recipesIn(text)
 }

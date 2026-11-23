@@ -25,6 +25,7 @@ private val PREPARATION = setOf(
 )
 private val PREPARATION_START = Regex("""\s(?:${PREPARATION.joinToString("|")})\b""", RegexOption.IGNORE_CASE)
 private val TAIL_START = setOf("into", "in", "to", "for")
+private val SPACES = Regex("""\s+""")
 private val JOINED = Regex("""\s(?:or|and)\s""", RegexOption.IGNORE_CASE)
 private val TO_SERVE = Regex(""",?\s*to serve$""", RegexOption.IGNORE_CASE)
 
@@ -40,7 +41,7 @@ internal fun readLine(line: String): ReadIngredient {
     return ReadIngredient(name.capitalised(), amount, aside)
 }
 
-/** The amount off the front of [line], a glued word unit spaced and an imperial pair dropped, and what follows it. */
+/** The amount off the front of [line], and what follows it; an imperial pair after a metric amount is dropped. */
 private fun takeAmount(line: String): Pair<String, String> {
     PHRASE.find(line)?.let { return it.groupValues[1] to line.substring(it.range.last + 1) }
     val count = COUNT.find(line) ?: return "" to line
@@ -68,7 +69,7 @@ private fun cut(rest: String): String {
 }
 
 private fun isPreparation(tail: String): Boolean {
-    for (word in tail.trim().lowercase().split(Regex("""\s+"""))) {
+    for (word in tail.trim().lowercase().split(SPACES)) {
         if (word in TAIL_START) return true
         if (word !in PREPARATION && !word.endsWith("ly") && word != "and" && word != "or") return false
     }
