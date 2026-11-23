@@ -87,6 +87,7 @@ import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.capability.weather.Condition
 import uk.co.siland.culvery.capability.weather.DailyWeather
 import uk.co.siland.culvery.capability.weather.HeaderWeather
@@ -379,21 +380,26 @@ class ShellScreenshotTest {
 
             override suspend fun duck(forMillis: Long) = Unit
         }
-        val intake = RecipeIntake(store, RecipeStore(db), setOf(provider), emptySet(), lock, wall)
+        val recipes = RecipeStore(db)
+        val intake = RecipeIntake(store, recipes, setOf(provider), emptySet(), lock, wall)
         val checks = ShoppingChecks(store, sync, intake, object : ScreenLit {
             override val lit = MutableStateFlow(false)
         }, shoppingScope)
         val actions = ShoppingActions(store, learning, lock, loop, checks, toaster, wall, shoppingScope)
         val access = NoAccess()
+        val view = ShoppingView(store, actions, setOf(provider), shoppingScope)
         val capability = ShoppingCapability(
             store = store,
             providers = setOf(provider),
-            view = ShoppingView(store, actions, setOf(provider), shoppingScope),
+            view = view,
             actions = actions,
             learning = learning,
             checks = checks,
             focus = ShoppingFocus(),
-            connections = ShoppingConnections(store, setOf(provider), sync, lock, loop, learning, access, toaster, shoppingScope),
+            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, sync, lock, loop, learning, access, toaster, wall, shoppingScope),
+            recipes = RecipesView(recipes, intake, view),
+            intake = intake,
+            toaster = toaster,
             clock = HouseholdClock(MutableStateFlow(ZoneOffset.UTC), wall, shoppingScope, ticks = emptyFlow()),
         )
         runBlocking {

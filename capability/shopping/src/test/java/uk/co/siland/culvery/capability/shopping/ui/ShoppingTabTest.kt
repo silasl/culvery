@@ -61,22 +61,30 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
+import uk.co.siland.culvery.capability.shopping.FakeAccess
 import uk.co.siland.culvery.capability.shopping.Learned
 import uk.co.siland.culvery.capability.shopping.QueuedKind
 import uk.co.siland.culvery.capability.shopping.SAMPLE_DESCRIPTOR
+import uk.co.siland.culvery.capability.shopping.SampleRecipeReader
 import uk.co.siland.culvery.capability.shopping.SampleShoppingProvider
 import uk.co.siland.culvery.capability.shopping.ShoppingActions
 import uk.co.siland.culvery.capability.shopping.ShoppingChecks
+import uk.co.siland.culvery.capability.shopping.ShoppingConnections
 import uk.co.siland.culvery.capability.shopping.ShoppingDrainLoop
 import uk.co.siland.culvery.capability.shopping.ShoppingFocus
 import uk.co.siland.culvery.capability.shopping.ShoppingLearning
 import uk.co.siland.culvery.capability.shopping.ShoppingLock
 import uk.co.siland.culvery.capability.shopping.ShoppingState
 import uk.co.siland.culvery.capability.shopping.ShoppingStore
+import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.ShownItem
 import uk.co.siland.culvery.capability.shopping.ToastLog
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.LocalOverlayHost
 import uk.co.siland.culvery.core.plugin.LocalShellNavigator
@@ -145,11 +153,11 @@ class ShoppingTabTest {
         onForget: (Learned) -> Unit = {},
         onAdd: () -> Unit = {},
     ) = setTab {
-        ShoppingTab(state, typed, {}, onAdd, suggestions, favourites, onChip, onForget, onTick, focusAdd = false, nowMillis = NOW)
+        ShoppingTab(state, typed, {}, onAdd, suggestions, favourites, onChip, onForget, onTick, onRecipes = null, focusAdd = false, nowMillis = NOW)
     }
 
     private fun showHost(rig: UiRig, shown: () -> Boolean = { true }) = setTab {
-        if (shown()) ShoppingTabHost(rig.view, rig.actions, rig.learning, rig.checks, rig.focus, onForget = {}, nowMillis = NOW)
+        if (shown()) rig.Host()
     }
 
     private fun waitForField() = compose.waitFor { compose.onAllNodes(hasTestTag("shopping_field")).fetchSemanticsNodes().isNotEmpty() }
@@ -378,7 +386,7 @@ class ShoppingTabTest {
     fun theAddBoxTakesAHundredCharacters() {
         setTab {
             var typed by remember { mutableStateOf("") }
-            ShoppingTab(stateOf(listOf(milk)), typed, { typed = it }, {}, emptyList(), emptyList(), {}, {}, {}, focusAdd = false, nowMillis = NOW)
+            ShoppingTab(stateOf(listOf(milk)), typed, { typed = it }, {}, emptyList(), emptyList(), {}, {}, {}, onRecipes = null, focusAdd = false, nowMillis = NOW)
         }
         compose.onNodeWithTag("shopping_field").performTextInput("a".repeat(120))
         assertThat(typedText()).hasLength(100)
@@ -476,7 +484,7 @@ class ShoppingTabTest {
         lateinit var focusManager: FocusManager
         setTab {
             focusManager = LocalFocusManager.current
-            if (shown) ShoppingTabHost(rig.view, rig.actions, rig.learning, rig.checks, rig.focus, onForget = {}, nowMillis = NOW)
+            if (shown) rig.Host()
         }
         waitForField()
         compose.onNodeWithTag("shopping_field").assertIsFocused()
@@ -508,7 +516,7 @@ class ShoppingTabTest {
             stateOf(listOf(milk, row(2, "Bread", ticked = true)), problem = CANT_REACH_LINE),
         )
         var shown by mutableStateOf(states.first())
-        setTab { ShoppingTab(shown, "b", {}, {}, listOf(butter), listOf(eggs), {}, {}, {}, focusAdd = false, nowMillis = NOW) }
+        setTab { ShoppingTab(shown, "b", {}, {}, listOf(butter), listOf(eggs), {}, {}, {}, onRecipes = null, focusAdd = false, nowMillis = NOW) }
         states.forEach { state ->
             shown = state
             compose.waitForIdle()
@@ -522,21 +530,30 @@ class ShoppingTabTest {
     }
 }
 
-/** The real shopping classes over an in-memory database on real dispatchers; nothing drains the queue. */
-internal class UiRig {
+/** The real shopping classes over an in-memory database on real dispatchers; nothing drains the queue. [readsRecipes] binds the sample as a recipe source. */
+internal class UiRig(readsRecipes: Boolean = true) {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val db = Room.inMemoryDatabaseBuilder(context, ShoppingDatabase::class.java).allowMainThreadQueries().build()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val clock = WallClock { System.currentTimeMillis() }
-    private val provider = SampleShoppingProvider(clock = clock)
+    val clock = WallClock { System.currentTimeMillis() }
+    val provider = SampleShoppingProvider(clock = clock)
+    private val sources = if (readsRecipes) setOf<RecipeSource>(provider) else emptySet()
     val store = ShoppingStore(db)
     val learning = ShoppingLearning(store, clock)
     val lock = ShoppingLock()
     val checks = ShoppingChecks(flowOf(false), MutableStateFlow(false), {}, scope)
     val toasts = ToastLog()
-    val actions = ShoppingActions(store, learning, lock, ShoppingDrainLoop({ null }, { clock.nowMillis() }, scope), checks, toasts, clock, scope)
+    private val loop = ShoppingDrainLoop({ null }, { clock.nowMillis() }, scope)
+    val actions = ShoppingActions(store, learning, lock, loop, checks, toasts, clock, scope)
     val view = ShoppingView(store, actions, setOf(provider), scope)
     val focus = ShoppingFocus()
+    val recipes = RecipeStore(db)
+    val reader = SampleRecipeReader()
+    val intake = RecipeIntake(store, recipes, sources, setOf(reader), lock, clock)
+    val recipesView = RecipesView(recipes, intake, view)
+    val access = FakeAccess()
+    private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
+    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, sync, lock, loop, learning, access, toasts, clock, scope)
 
     init {
         runBlocking { store.connect(Connection("c1", SAMPLE_DESCRIPTOR.id, "the sample list", emptyMap())) }
@@ -550,4 +567,8 @@ internal class UiRig {
         scope.cancel()
         db.close()
     }
+
+    /** The tab as the rail opens it, over this rig. */
+    @Composable
+    fun Host() = ShoppingTabHost(view, actions, learning, checks, focus, recipesView, intake, connections, toasts, onForget = {}, nowMillis = NOW)
 }

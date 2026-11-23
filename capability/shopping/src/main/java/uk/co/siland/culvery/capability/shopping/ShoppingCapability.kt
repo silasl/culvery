@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.capability.shopping.ui.ShoppingCardHost
 import uk.co.siland.culvery.capability.shopping.ui.ShoppingPage
 import uk.co.siland.culvery.capability.shopping.ui.ShoppingSettingsHost
@@ -17,6 +19,7 @@ import uk.co.siland.culvery.core.plugin.HomeCard
 import uk.co.siland.culvery.core.plugin.HomeCardSize
 import uk.co.siland.culvery.core.plugin.HouseholdClock
 import uk.co.siland.culvery.core.plugin.SettingsPage
+import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.plugin.rememberNowMillis
 import uk.co.siland.culvery.core.ui.Icons
 
@@ -33,6 +36,9 @@ class ShoppingCapability @Inject constructor(
     private val checks: ShoppingChecks,
     private val focus: ShoppingFocus,
     private val connections: ShoppingConnections,
+    private val recipes: RecipesView,
+    private val intake: RecipeIntake,
+    private val toaster: Toaster,
     private val clock: HouseholdClock,
 ) : Capability {
     override val id = SHOPPING_ID
@@ -66,6 +72,10 @@ class ShoppingCapability @Inject constructor(
             learning = learning,
             checks = checks,
             focus = focus,
+            recipes = recipes,
+            intake = intake,
+            connections = connections,
+            toaster = toaster,
             onForget = { item -> scope.launch { connections.forget(item) } },
             nowMillis = rememberNowMillis(clock),
         )

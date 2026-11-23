@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.HomeCardSize
 import uk.co.siland.culvery.core.plugin.HouseholdClock
@@ -23,15 +24,19 @@ class ShoppingCapabilityTest : ShoppingTestBase() {
         val checks = rig.checks()
         val actions = rig.actions(checks = checks)
         val connections = ConnectionsRig(rig, backgroundScope, providers = providers).connections
+        val view = ShoppingView(rig.store, actions, providers, backgroundScope)
         return ShoppingCapability(
             store = rig.store,
             providers = providers,
-            view = ShoppingView(rig.store, actions, providers, backgroundScope),
+            view = view,
             actions = actions,
             learning = rig.learning,
             checks = checks,
             focus = ShoppingFocus(),
             connections = connections,
+            recipes = RecipesView(rig.recipes, rig.intake, view),
+            intake = rig.intake,
+            toaster = ToastLog(),
             clock = HouseholdClock(flowOf(ZoneOffset.UTC), rig.clock, backgroundScope, ticks = emptyFlow()),
         )
     }

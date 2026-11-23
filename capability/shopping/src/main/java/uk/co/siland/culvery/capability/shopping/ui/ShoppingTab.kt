@@ -59,6 +59,7 @@ import uk.co.siland.culvery.capability.shopping.AddResult
 import uk.co.siland.culvery.capability.shopping.Learned
 import uk.co.siland.culvery.capability.shopping.ShoppingActions
 import uk.co.siland.culvery.capability.shopping.ShoppingChecks
+import uk.co.siland.culvery.capability.shopping.ShoppingConnections
 import uk.co.siland.culvery.capability.shopping.ShoppingFocus
 import uk.co.siland.culvery.capability.shopping.ShoppingLearning
 import uk.co.siland.culvery.capability.shopping.ShoppingState
@@ -66,7 +67,11 @@ import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.ShownItem
 import uk.co.siland.culvery.capability.shopping.favourites
 import uk.co.siland.culvery.capability.shopping.itemsLine
+import uk.co.siland.culvery.capability.shopping.recipes.RECIPES
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.capability.shopping.suggest
+import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.plugin.textKey
 import uk.co.siland.culvery.core.ui.ButtonSurface
 import uk.co.siland.culvery.core.ui.ButtonTone
@@ -80,6 +85,7 @@ import uk.co.siland.culvery.core.ui.HhTextField
 import uk.co.siland.culvery.core.ui.HhType
 import uk.co.siland.culvery.core.ui.PageHeaderTokens
 import uk.co.siland.culvery.core.ui.hhToggleable
+import uk.co.siland.culvery.core.ui.shownNotSpoken
 
 internal const val SHOPPING = "Shopping"
 private const val ADD = "Add"
@@ -105,6 +111,7 @@ internal fun ShoppingTab(
     onChip: (Learned) -> Unit,
     onForget: (Learned) -> Unit,
     onTick: (ShownItem) -> Unit,
+    onRecipes: (() -> Unit)?,
     focusAdd: Boolean,
     nowMillis: Long,
     nothingLearned: Boolean = false,
@@ -143,7 +150,7 @@ internal fun ShoppingTab(
             },
         )
         AddCard(
-            typed, onTyped, onAdd, suggestions, favourites, nothingLearned, onChip, onForget, box,
+            typed, onTyped, onAdd, suggestions, favourites, nothingLearned, onChip, onForget, onRecipes, box,
             Modifier.onGloballyPositioned { addCardBounds.value = it.boundsInParent() },
         )
         HhMessageLine(state.problem, HhType.body, c.danger, "shopping_status", gapAbove = ShoppingDimens.cardGap)
@@ -161,6 +168,7 @@ private fun AddCard(
     nothingLearned: Boolean,
     onChip: (Learned) -> Unit,
     onForget: (Learned) -> Unit,
+    onRecipes: (() -> Unit)?,
     box: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -194,6 +202,9 @@ private fun AddCard(
                 on = ButtonSurface.Surf,
                 modifier = Modifier.testTag("shopping_add"),
             )
+            if (onRecipes != null) {
+                HhButton(RECIPES, onClick = onRecipes, on = ButtonSurface.Surf, modifier = Modifier.testTag("shopping_recipes"))
+            }
         }
         ChipRow(typed, suggestions, favourites, nothingLearned, onChip, onForget)
     }
@@ -255,33 +266,23 @@ private fun ListCard(state: ShoppingState, onTick: (ShownItem) -> Unit, modifier
                 modifier = Modifier.padding(ShoppingDimens.cardPaddingH, ShoppingDimens.cardPaddingV).testTag("shopping_empty"),
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.columnGap),
+        DownThenAcross(
+            state.items,
+            keyOf = { it.key },
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("shopping_list")
                 .verticalScroll(scroll)
                 .padding(ShoppingDimens.cardPaddingH, ShoppingDimens.cardPaddingV),
-        ) {
-            // Filled down each column, then across: ceil(n / 3) rows a column.
-            val perColumn = (state.items.size + ShoppingDimens.COLUMNS - 1) / ShoppingDimens.COLUMNS
-            val columns = if (perColumn == 0) emptyList() else state.items.chunked(perColumn)
-            repeat(ShoppingDimens.COLUMNS) { i ->
-                Column(Modifier.weight(1f)) {
-                    columns.getOrNull(i)?.forEach { item ->
-                        key(item.key) {
-                            TickRow(
-                                item, ShoppingDimens.itemHeight, ShoppingDimens.circleGap, ShoppingDimens.itemName, "shopping_item_${item.key}",
-                                onTick = { onTick(item) },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(ShoppingDimens.itemRadius))
-                                    .background(if (item.key == state.flashing) c.accentSoft else Color.Transparent),
-                                circleTag = "shopping_circle_${item.key}",
-                            )
-                        }
-                    }
-                }
-            }
+        ) { _, item ->
+            TickRow(
+                item, ShoppingDimens.itemHeight, ShoppingDimens.circleGap, ShoppingDimens.itemName, "shopping_item_${item.key}",
+                onTick = { onTick(item) },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(ShoppingDimens.itemRadius))
+                    .background(if (item.key == state.flashing) c.accentSoft else Color.Transparent),
+                circleTag = "shopping_circle_${item.key}",
+            )
         }
         if (scroll.canScrollForward) {
             HhBottomFade(c.surf, ShoppingDimens.listFade, Modifier.align(Alignment.BottomCenter).testTag("shopping_list_fade"))
@@ -289,7 +290,28 @@ private fun ListCard(state: ShoppingState, onTick: (ShownItem) -> Unit, modifier
     }
 }
 
-/** A row of the list, on the tab or the card: the circle and the name, and a tap anywhere on it ticks it. */
+/** [items] in [ShoppingDimens.COLUMNS] columns, filled down each column then across: ceil(n / 3) rows a column. [row] gets each item's index. */
+@Composable
+internal fun <T> DownThenAcross(items: List<T>, keyOf: (T) -> Any, modifier: Modifier = Modifier, row: @Composable (Int, T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.columnGap), modifier = modifier) {
+        val perColumn = (items.size + ShoppingDimens.COLUMNS - 1) / ShoppingDimens.COLUMNS
+        val columns = if (perColumn == 0) emptyList() else items.withIndex().chunked(perColumn)
+        repeat(ShoppingDimens.COLUMNS) { i ->
+            Column(Modifier.weight(1f)) {
+                columns.getOrNull(i)?.forEach { (index, item) ->
+                    key(keyOf(item)) { row(index, item) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A row of the list, on the tab or the card: the circle and the name, and a tap anywhere on it ticks it. A recipe's
+ * rows add a muted [detail] after the name, may be not [enabled], show a tick without [strike] (the name neither struck
+ * nor muted), and give [stateWords] in place of "ticked" or "not ticked"; the [detail] is then only shown, since the
+ * state says it.
+ */
 @Composable
 internal fun TickRow(
     item: ShownItem,
@@ -300,8 +322,13 @@ internal fun TickRow(
     onTick: () -> Unit,
     modifier: Modifier = Modifier,
     circleTag: String? = null,
+    detail: String? = null,
+    enabled: Boolean = true,
+    strike: Boolean = true,
+    stateWords: String? = null,
 ) {
     val c = Culvery.colors
+    val struck = item.ticked && strike
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(circleGap),
@@ -310,8 +337,8 @@ internal fun TickRow(
             .height(height)
             .then(modifier)
             .testTag(tag)
-            .hhToggleable(item.ticked, role = Role.Checkbox) { onTick() }
-            .semantics { stateDescription = if (item.ticked) TICKED else NOT_TICKED },
+            .hhToggleable(item.ticked, enabled = enabled, role = Role.Checkbox) { onTick() }
+            .semantics { stateDescription = stateWords ?: if (item.ticked) TICKED else NOT_TICKED },
     ) {
         Box(
             Modifier
@@ -329,12 +356,22 @@ internal fun TickRow(
         Text(
             item.text,
             style = HhType.body.copy(fontSize = nameSize),
-            color = if (item.ticked) c.mute else c.ink,
-            textDecoration = if (item.ticked) TextDecoration.LineThrough else null,
+            color = if (struck || !enabled) c.mute else c.ink,
+            textDecoration = if (struck) TextDecoration.LineThrough else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = detail == null),
         )
+        if (detail != null) {
+            Text(
+                detail,
+                style = HhType.body.copy(fontSize = nameSize),
+                color = c.mute,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (stateWords != null) Modifier.shownNotSpoken() else Modifier,
+            )
+        }
     }
 }
 
@@ -345,7 +382,7 @@ private fun Modifier.pullLeft(by: Dp): Modifier = layout { measurable, constrain
     layout(placeable.width - back, placeable.height) { placeable.place(-back, 0) }
 }
 
-private fun card() = RoundedCornerShape(ShoppingDimens.cardRadius)
+internal fun card() = RoundedCornerShape(ShoppingDimens.cardRadius)
 
 /** The list is read while this is shown (10 §4.4). */
 @Composable
@@ -356,9 +393,19 @@ internal fun WatchShopping(checks: ShoppingChecks) {
     }
 }
 
+/** What the tab's area shows: the tab itself, the Recipes list, or one recipe (24 ruling 3). */
+private sealed interface Showing {
+    data object Tab : Showing
+
+    data object Recipes : Showing
+
+    data class Recipe(val id: String) : Showing
+}
+
 /**
  * The tab as the rail opens it. Watches the list while shown (10 §4.4), and takes Home's + once to focus the box. A
  * tap on Add or Done adds what is typed; the box clears only if the add took, and only if nothing was typed since.
+ * With a recipe source, Recipes opens the list in the tab's place and reads the Recipes list at once (24 §5.2, §5.6).
  */
 @Composable
 internal fun ShoppingTabHost(
@@ -367,17 +414,44 @@ internal fun ShoppingTabHost(
     learning: ShoppingLearning,
     checks: ShoppingChecks,
     focus: ShoppingFocus,
+    recipes: RecipesView,
+    intake: RecipeIntake,
+    connections: ShoppingConnections,
+    toaster: Toaster,
     onForget: (Learned) -> Unit,
     nowMillis: Long,
 ) {
     WatchShopping(checks)
-    val focusAdd = remember { focus.takeAddAsk() }
+    // Coming back from the recipes must not raise the keyboard again.
+    var focusAdd by remember { mutableStateOf(focus.takeAddAsk()) }
     val scope = rememberCoroutineScope()
     var typed by remember { mutableStateOf("") }
+    var showing by remember { mutableStateOf<Showing>(Showing.Tab) }
     val state by view.state.collectAsStateWithLifecycle()
     val learnedOrNull by learning.learned.collectAsStateWithLifecycle<List<Learned>?>(null)
+    val hasRecipes by intake.hasSource.collectAsStateWithLifecycle(false)
     val learned = learnedOrNull.orEmpty()
     val shown = state ?: return
+    when (val now = showing) {
+        Showing.Recipes -> {
+            RecipesListHost(
+                recipes, shown.service,
+                onOpen = { showing = Showing.Recipe(it.id) },
+                onMakeList = { scope.launch { connections.remakeRecipes() } },
+                onClose = { showing = Showing.Tab },
+            )
+            return
+        }
+        is Showing.Recipe -> {
+            RecipeScreenHost(
+                now.id, recipes, actions, intake, toaster, shown.service, scope,
+                onGone = { showing = Showing.Recipes },
+                onClose = { showing = Showing.Tab },
+            )
+            return
+        }
+        Showing.Tab -> Unit
+    }
     val onList = remember(shown.items) { shown.items.filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) } }
     val suggestions = remember(typed, learned, onList) { suggest(typed, learned, onList) }
     val favourites = remember(learned, onList, suggestions) { favourites(learned, onList, suggestions.mapTo(HashSet()) { it.key }).take(ShoppingDimens.FAVOURITES_SHOWN_MAX) }
@@ -400,6 +474,15 @@ internal fun ShoppingTabHost(
         onChip = { chip -> add(chip.text, typed.takeIf { chip in suggestions }) },
         onForget = onForget,
         onTick = { row -> scope.launch { actions.tick(row) } },
+        onRecipes = if (hasRecipes) {
+            {
+                focusAdd = false
+                showing = Showing.Recipes
+                scope.launch { intake.check() }
+            }
+        } else {
+            null
+        },
         focusAdd = focusAdd,
         nowMillis = nowMillis,
         nothingLearned = learnedOrNull?.isEmpty() == true,

@@ -63,6 +63,7 @@ import uk.co.siland.culvery.capability.shopping.ShoppingStore
 import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ToastLog
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.access.CorePermissions
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.HouseholdClock
@@ -460,7 +461,7 @@ internal class SettingsRig(accounts: ProviderAccounts, admin: Boolean) {
     val toasts = ToastLog()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
     val loop = ShoppingDrainLoop(sync, clock, scope)
-    val connections = ShoppingConnections(store, setOf(provider), sync, lock, loop, learning, access, toasts, scope)
+    val connections = ShoppingConnections(store, setOf(provider), setOf(provider), RecipeStore(db), sync, lock, loop, learning, access, toasts, clock, scope)
     val householdClock = HouseholdClock(flowOf(ZoneOffset.UTC), clock, scope, ticks = emptyFlow())
 
     /** Takes the shopping lock until [release] completes, so a write that needs it waits. */

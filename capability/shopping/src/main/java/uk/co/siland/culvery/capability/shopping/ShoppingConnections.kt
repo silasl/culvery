@@ -5,6 +5,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.access.AccessControl
 import uk.co.siland.culvery.core.access.mayManageConnections
 import uk.co.siland.culvery.core.plugin.AccountUse
@@ -12,6 +14,7 @@ import uk.co.siland.culvery.core.plugin.ApplicationScope
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.plugin.UnreachableException
+import uk.co.siland.culvery.core.plugin.WallClock
 import uk.co.siland.culvery.core.plugin.attempt
 import uk.co.siland.culvery.core.plugin.couldNotConnect
 
@@ -25,12 +28,15 @@ private const val TAG = "ShoppingConnections"
 class ShoppingConnections @Inject constructor(
     private val store: ShoppingStore,
     private val providers: Set<@JvmSuppressWildcards ShoppingProvider>,
+    private val recipeSources: Set<@JvmSuppressWildcards RecipeSource>,
+    private val recipes: RecipeStore,
     private val sync: ShoppingSync,
     private val lock: ShoppingLock,
     private val loop: ShoppingDrainLoop,
     private val learning: ShoppingLearning,
     private val access: AccessControl,
     private val toaster: Toaster,
+    private val clock: WallClock,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     /** The one provider Settings offers: the debug sample when one is bound, else the first (10 §5, ruling 24). */
@@ -73,6 +79,31 @@ class ShoppingConnections @Inject constructor(
             true
         }) { e ->
             Log.w(TAG, "Couldn't make the list again (${e::class.simpleName})")
+            toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
+            false
+        }
+    }
+
+    /**
+     * Makes the Recipes list again (it was deleted where it lives) and clears the tablet's copy. The shopping list's own
+     * health and queue are left as they are. False if the PIN was refused or the list could not be made.
+     */
+    suspend fun remakeRecipes(): Boolean {
+        if (!mayConnect()) return false
+        val stored = store.connectionNow() ?: return false
+        val provider = providers.forConnection(stored.connection) ?: return false
+        val source = recipeSources.firstOrNull { it.providerId == stored.connection.providerId } ?: return false
+        return attempt({
+            val entries = source.remakeRecipes(stored.connection)
+            lock.withLock {
+                // Merged into the connection as it stands, so a Shopping list remade meanwhile isn't put back (24 ruling 14).
+                val now = store.connectionNow()?.takeIf { it.connection.id == stored.connection.id } ?: return@withLock false
+                store.replaceConnection(now.connection.copy(config = now.connection.config + entries))
+                recipes.saveRead(emptyList(), clock.nowMillis())
+                true
+            }
+        }) { e ->
+            Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})")
             toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
             false
         }

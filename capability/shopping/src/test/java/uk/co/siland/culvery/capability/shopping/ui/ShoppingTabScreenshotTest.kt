@@ -41,7 +41,7 @@ class ShoppingTabScreenshotTest {
         compose.setContent {
             CulveryTheme(dark = dark) {
                 Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT).background(Culvery.colors.bg)) {
-                    ShoppingTab(scene.state, scene.typed, {}, {}, scene.suggestions, scene.favourites, {}, {}, {}, focusAdd = false, nowMillis = NOW, nothingLearned = scene.nothingLearned)
+                    ShoppingTab(scene.state, scene.typed, {}, {}, scene.suggestions, scene.favourites, {}, {}, {}, onRecipes = null, focusAdd = false, nowMillis = NOW, nothingLearned = scene.nothingLearned)
                 }
             }
         }

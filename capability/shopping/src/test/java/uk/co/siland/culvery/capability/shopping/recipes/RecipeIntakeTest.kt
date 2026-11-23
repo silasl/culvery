@@ -11,6 +11,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLog
+import uk.co.siland.culvery.capability.shopping.ConnectionsRig
 import uk.co.siland.culvery.capability.shopping.ListGoneException
 import uk.co.siland.culvery.capability.shopping.ShoppingRig
 import uk.co.siland.culvery.capability.shopping.ShoppingTestBase
@@ -313,6 +314,25 @@ class RecipeIntakeTest : ShoppingTestBase() {
         assertThat(rig.recipes.listGone.first()).isTrue()
         assertThat(rig.recipes.recipesNow()).hasSize(1)
         assertThat(logs()).containsExactly("read 1", "list gone").inOrder()
+    }
+
+    @Test
+    fun aListRemadeDuringAPassIsNotMarkedGoneByIt() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        val connections = ConnectionsRig(rig, backgroundScope).connections
+        // The list is deleted on a phone and made again on the wall while the page is read; the pass's write then finds the old list gone.
+        rig.reader.onRead = {
+            assertThat(connections.remakeRecipes()).isTrue()
+            rig.provider.failNext = ListGoneException()
+        }
+
+        rig.intake.check()
+
+        assertThat(rig.store.connectionNow()!!.connection.config).containsEntry("recipes", "new")
+        assertThat(rig.recipes.listGone.first()).isFalse()
     }
 
     @Test

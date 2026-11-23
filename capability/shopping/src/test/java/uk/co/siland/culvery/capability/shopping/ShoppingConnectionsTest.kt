@@ -157,6 +157,33 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
     }
 
     @Test
+    fun remakingTheRecipesListStoresItAndClearsListGone() = runTest {
+        val refused = connections(access = FakeAccess(admin = false))
+        refused.rig.connect()
+        assertThat(refused.connections.remakeRecipes()).isFalse()
+        assertThat(refused.rig.provider.calls).isEmpty()
+
+        val c = connections()
+        c.rig.connect()
+        c.rig.store.replaceConnection(c.rig.conn.copy(config = mapOf("list" to "l1", "recipes" to "old")))
+        c.rig.store.setHealth(ShoppingHealth.CANT_REACH)
+        c.rig.enqueue(QueuedKind.ADD, "k1", "Milk")
+        c.rig.store.failed(c.rig.store.queueNow().single().seq, nextAtMillis = 60_000)
+        c.rig.recipes.setListGone()
+
+        assertThat(c.connections.remakeRecipes()).isTrue()
+
+        assertThat(c.rig.provider.calls).containsExactly("remakeRecipes")
+        val stored = c.rig.store.connectionNow()!!
+        assertThat(stored.connection.config).containsExactly("list", "l1", "recipes", "new")
+        // The shopping list's own health and queue are not the remake's to touch.
+        assertThat(stored.health).isEqualTo(ShoppingHealth.CANT_REACH)
+        assertThat(c.rig.store.queueNow().single().nextAtMillis).isEqualTo(60_000)
+        assertThat(c.rig.recipes.listGone.first()).isFalse()
+        assertThat(c.toasts.messages).isEmpty()
+    }
+
+    @Test
     fun stopKeepsWhatWasLearned() = runTest {
         val c = connections()
         c.rig.connect()

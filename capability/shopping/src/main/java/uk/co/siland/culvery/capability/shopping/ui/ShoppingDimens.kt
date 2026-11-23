@@ -36,6 +36,11 @@ internal object ShoppingDimens {
     val itemName = 18.sp
     val listFade = 48.dp
 
+    // A recipe's screen: each group's head 8 above its rows, the groups 20 apart.
+    val groupHeadGap = 8.dp
+    val groupGap = 20.dp
+    val warning = 20.dp
+
     // The Home card (10 §4.9): the header, then two columns of 31 dp rows with the 20 dp circle and a 2 dp ring.
     val cardTitle = 20.sp
     val cardCount = 14.sp

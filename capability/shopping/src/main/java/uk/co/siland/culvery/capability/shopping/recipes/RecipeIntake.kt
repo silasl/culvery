@@ -4,9 +4,12 @@ import android.util.Log
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +62,11 @@ class RecipeIntake @Inject constructor(
     /** The ids being read now. */
     val reading: StateFlow<Set<String>> = _reading.asStateFlow()
 
+    /** Whether the connected list has recipes beside it: a source for its provider is bound. */
+    val hasSource: Flow<Boolean> = shopping.connection
+        .map { stored -> stored != null && sources.any { it.providerId == stored.connection.providerId } }
+        .distinctUntilChanged()
+
     /** Reads the list, then takes in what is waiting. Throws only cancellation. */
     suspend fun check() = passes.withLock { pass(forced = null) }
 
@@ -69,15 +77,17 @@ class RecipeIntake @Inject constructor(
         val started = shopping.connectionNow() ?: return
         val connectionId = started.connection.id
         val source = sources.firstOrNull { it.providerId == started.connection.providerId } ?: return
+        var using = started.connection
         try {
             if (forced != null && guarded(connectionId) { recipes.clearFailure(forced) } == null) return
             val read = source.recipes(started.connection)
-            val conn = keepRead(connectionId, read.config, read.recipes) ?: return
-            takeIn(connectionId, source, conn, read.recipes, forced)
+            using = keepRead(connectionId, read.config, read.recipes) ?: return
+            takeIn(connectionId, source, using, read.recipes, forced)
         } catch (e: CancellationException) {
             throw e
         } catch (_: ListGoneException) {
-            guarded(connectionId) { recipes.setListGone() }
+            // A list made again since the pass began is not the one that went.
+            guarded(connectionId) { stored -> if (stored.connection.config == using.config) recipes.setListGone() }
             Log.w(TAG, "list gone")
         } catch (e: Exception) {
             Log.w(TAG, "A pass failed (${e::class.simpleName})")

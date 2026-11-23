@@ -1,0 +1,329 @@
+package uk.co.siland.culvery.capability.shopping.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
+import uk.co.siland.culvery.capability.shopping.QUEUE_MAX
+import uk.co.siland.culvery.capability.shopping.QueuedKind
+import uk.co.siland.culvery.capability.shopping.ShoppingHealth
+import uk.co.siland.culvery.capability.shopping.ShoppingItem
+import uk.co.siland.culvery.capability.shopping.recipes.PageFailure
+import uk.co.siland.culvery.core.access.CorePermissions
+import uk.co.siland.culvery.core.plugin.LocalOverlayHost
+import uk.co.siland.culvery.core.plugin.LocalShellNavigator
+import uk.co.siland.culvery.core.plugin.test.RecordingNavigator
+import uk.co.siland.culvery.core.plugin.test.TestOverlay
+import uk.co.siland.culvery.core.ui.Culvery
+import uk.co.siland.culvery.core.ui.CulveryTheme
+import uk.co.siland.culvery.core.ui.WithFontScale
+import uk.co.siland.culvery.core.ui.test.AfterTheScreen
+import uk.co.siland.culvery.core.ui.test.TouchModeRule
+import uk.co.siland.culvery.core.ui.test.assertClickablesHaveRoleAndLabel
+import uk.co.siland.culvery.core.ui.test.waitFor
+
+private const val SERVICE = "the sample list"
+private const val CHILLI = "https://example.com/chilli\nServes 4\n\nBeef mince (500g)\nOnions (2)\n\nCupboard:\nOlive oil (1 tbsp)"
+
+/** 24 §5.6, §5.8: the Recipes button, the list and a recipe's screen, over the real shopping classes. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RecipesTest {
+    @get:Rule(order = 0) val touchMode = TouchModeRule()
+    @get:Rule(order = 1) val closing = AfterTheScreen { rigs.forEach { it.close() } }
+    @get:Rule(order = 2) val compose = createComposeRule()
+    private val rigs = mutableListOf<UiRig>()
+
+    private fun rig(readsRecipes: Boolean = true) = UiRig(readsRecipes).also { rigs += it }
+
+    private fun show(rig: UiRig, fontScale: Float = 1f) = showAny(fontScale) { rig }
+
+    private fun showAny(fontScale: Float = 1f, rig: () -> UiRig) = compose.setContent {
+        CulveryTheme(dark = true) {
+            CompositionLocalProvider(LocalShellNavigator provides RecordingNavigator(), LocalOverlayHost provides TestOverlay()) {
+                WithFontScale(fontScale) {
+                    Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT).background(Culvery.colors.bg)) {
+                        val current = rig()
+                        key(current) { current.Host() }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun exists(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitForTag(tag: String) = compose.waitFor { exists(tag) }
+
+    /** A recipe on the phone's Recipes list, taken into the tablet's copy. */
+    private fun UiRig.recipe(title: String, note: String) = runBlocking {
+        provider.recipeFromAPhone(title, note)
+        intake.check()
+    }
+
+    private fun UiRig.onTheList(vararg texts: String) = runBlocking {
+        store.saveRead(texts.mapIndexed { i, text -> ShoppingItem("g$i", text, Instant.EPOCH) }, ShoppingHealth.OK, clock.nowMillis())
+    }
+
+    private fun openList() {
+        waitForTag("shopping_recipes")
+        compose.onNodeWithTag("shopping_recipes").performClick()
+        waitForTag("recipes_list")
+    }
+
+    private fun openRecipe(index: Int = 0) {
+        openList()
+        waitForTag("recipe_row_$index")
+        compose.onNodeWithTag("recipe_row_$index").performClick()
+        waitForTag("recipe_screen")
+    }
+
+    private fun toggle(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
+
+    private fun textLayout(node: SemanticsNodeInteraction): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        return results.first()
+    }
+
+    @Test
+    fun theButtonShowsOnlyWithARecipeSource() {
+        val without = rig(readsRecipes = false)
+        val with = rig()
+        var shown by mutableStateOf(without)
+        showAny { shown }
+        waitForTag("shopping_field")
+        assertThat(exists("shopping_recipes")).isFalse()
+
+        shown = with
+        waitForTag("shopping_recipes")
+        compose.onNodeWithTag("shopping_recipes").assertTextEquals("Recipes")
+        compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    @Test
+    fun theButtonOpensTheListAndCloseReturns() {
+        val rig = rig()
+        show(rig)
+        openList()
+        // Opening the list reads the Recipes list at once.
+        compose.waitFor { "recipes" in rig.provider.calls }
+        compose.onNodeWithTag("recipes_empty").assertTextEquals("No recipes yet. Add one from your phone: put a recipe’s link in the Recipes list in $SERVICE.")
+        compose.assertClickablesHaveRoleAndLabel()
+
+        compose.onNodeWithTag("recipes_close").performClick()
+        waitForTag("shopping_field")
+        assertThat(exists("recipes_list")).isFalse()
+    }
+
+    @Test
+    fun toBuyStartsTickedAndCupboardUnticked() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_title").assertTextEquals("Chilli")
+        compose.onNodeWithTag("recipe_serves").assertTextEquals("Serves 4")
+        assertThat(toggle("recipe_buy_0")).isEqualTo(ToggleableState.On)
+        assertThat(toggle("recipe_buy_1")).isEqualTo(ToggleableState.On)
+        assertThat(toggle("recipe_cupboard_0")).isEqualTo(ToggleableState.Off)
+        compose.onNodeWithTag("recipe_buy_0")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "ticked"))
+            .assertTextEquals("Beef mince", "500g")
+        compose.onNodeWithTag("recipe_cupboard_0").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "not ticked"))
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 2 to the list")
+        compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    @Test
+    fun aTapFlipsARowAndTheCount() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_buy_0").performClick()
+        assertThat(toggle("recipe_buy_0")).isEqualTo(ToggleableState.Off)
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 1 to the list")
+        compose.onNodeWithTag("recipe_cupboard_0").performClick()
+        assertThat(toggle("recipe_cupboard_0")).isEqualTo(ToggleableState.On)
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 2 to the list")
+    }
+
+    @Test
+    fun addIsDisabledAtNothing() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_buy_0").performClick()
+        compose.onNodeWithTag("recipe_buy_1").performClick()
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 0 to the list").assertIsNotEnabled()
+        compose.onNodeWithTag("recipe_add").performClick()
+        assertThat(rig.queuedAdds()).isEmpty()
+    }
+
+    @Test
+    fun anOnListRowCantBeTicked() {
+        val rig = rig()
+        rig.onTheList("onions")
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_buy_1")
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On the list"))
+        assertThat(toggle("recipe_buy_1")).isEqualTo(ToggleableState.Off)
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 1 to the list")
+        compose.onNodeWithTag("recipe_buy_1").performClick()
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 1 to the list")
+        compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    @Test
+    fun addPutsTheNamesOnTheListAndCloses() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_cupboard_0").performClick()
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 3 to the list").assertIsEnabled().performClick()
+
+        waitForTag("shopping_field")
+        compose.waitFor { rig.view.state.value?.items?.size == 3 }
+        assertThat(rig.view.state.value!!.items.map { it.text }).containsExactly("Beef mince", "Onions", "Olive oil").inOrder()
+        assertThat(rig.toasts.messages).containsExactly("Added 3 from Chilli.")
+        assertThat(runBlocking { rig.store.learned.first() }).isEmpty()
+    }
+
+    @Test
+    fun addClosesOnceOnADoubleTap() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+        // The first add is held at the lock while Add is tapped again, so a second one really could be in flight beside it.
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        rig.scope.launch { rig.lock.withLock { held.complete(Unit); release.await() } }
+        runBlocking { held.await() }
+        compose.onNodeWithTag("recipe_add").performClick()
+        compose.onNodeWithTag("recipe_add").performClick()
+        release.complete(Unit)
+        // Adds take the lock in turn, so an empty one returns after the taps' adds have.
+        runBlocking { rig.actions.add(" ") }
+
+        waitForTag("shopping_field")
+        assertThat(rig.queuedAdds()).containsExactly("Onions", "Beef mince").inOrder()
+        compose.waitFor { rig.toasts.messages.isNotEmpty() }
+        assertThat(rig.toasts.messages).containsExactly("Added 2 from Chilli.")
+    }
+
+    @Test
+    fun anUnreadableRecipeOffersTryAgainAndNoAdd() {
+        val rig = rig()
+        rig.recipe("Fish pie", "https://example.com/fish-pie")
+        val task = runBlocking { rig.recipes.recipesNow().single() }
+        runBlocking { rig.recipes.failed(task.id, PageFailure.NO_RECIPE, task.changedAt.toEpochMilli(), rig.clock.nowMillis()) }
+        show(rig)
+        openRecipe()
+        compose.waitFor { exists("recipe_try_again") }
+        compose.onNodeWithTag("recipe_problem")
+            .assertTextEquals("Couldn’t read this page. Add the ingredients to its note in the Recipes list in $SERVICE.")
+        assertThat(exists("recipe_add")).isFalse()
+        assertThat(exists("recipe_buy_0")).isFalse()
+        compose.assertClickablesHaveRoleAndLabel()
+
+        compose.onNodeWithTag("recipe_try_again").performClick()
+        compose.waitFor { rig.reader.reads == 1 }
+    }
+
+    @Test
+    fun aFullQueueKeepsTheScreenAndSaysSo() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        runBlocking { rig.store.inTransaction { repeat(QUEUE_MAX) { rig.store.enqueue(QueuedKind.ADD, "k$it", null, "Item $it", 0) } } }
+        show(rig)
+        openRecipe()
+        compose.onNodeWithTag("recipe_add").performClick()
+
+        compose.waitFor { rig.toasts.messages.isNotEmpty() }
+        assertThat(rig.toasts.messages).containsExactly("The list can’t take any more until it reaches $SERVICE.")
+        compose.onNodeWithTag("recipe_screen").assertExists()
+        compose.onNodeWithTag("recipe_add").assertIsEnabled()
+        assertThat(rig.queuedAdds()).hasSize(QUEUE_MAX)
+    }
+
+    @Test
+    fun makingANewRecipesListAsksForAPinAndClearsTheLine() {
+        val rig = rig()
+        rig.provider.recipesGone = true
+        show(rig)
+        openList()
+        waitForTag("recipes_gone")
+        compose.onNodeWithTag("recipes_gone").assertTextEquals("The Recipes list was deleted in $SERVICE.")
+        compose.assertClickablesHaveRoleAndLabel()
+
+        compose.onNodeWithTag("recipes_make_list").assertTextEquals("Make a new Recipes list").performClick()
+
+        compose.waitFor { !exists("recipes_gone") }
+        assertThat(rig.access.asked).containsExactly(listOf(CorePermissions.CONNECTIONS_MANAGE))
+        assertThat(rig.provider.calls).contains("remakeRecipes")
+        assertThat(exists("recipes_make_list")).isFalse()
+    }
+
+    @Test
+    fun theButtonIsNotClippedAtFontScale13() {
+        val rig = rig()
+        val lines = (1..10).joinToString("\n") { "Thing $it (${it}00g)" } + "\n\nCupboard:\n" + (11..17).joinToString("\n") { "Spice $it (1 tsp)" }
+        rig.recipe("Easy chilli con carne", "Serves 6\n$lines")
+        show(rig, fontScale = 1.3f)
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+
+        waitForTag("shopping_recipes")
+        val recipes = compose.onNodeWithTag("shopping_recipes").getUnclippedBoundsInRoot()
+        assertThat(recipes.right).isAtMost(root.right)
+
+        openRecipe()
+        val add = compose.onNodeWithTag("recipe_add").getUnclippedBoundsInRoot()
+        assertThat(add.bottom).isAtMost(root.bottom)
+        assertThat(add.right).isAtMost(root.right)
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 10 to the list")
+        val layout = textLayout(compose.onNode(hasText("Add 10 to the list") and hasAnyAncestor(hasTestTag("recipe_add")), useUnmergedTree = true))
+        assertThat(layout.lineCount).isEqualTo(1)
+        assertThat(layout.isLineEllipsized(0)).isFalse()
+    }
+}

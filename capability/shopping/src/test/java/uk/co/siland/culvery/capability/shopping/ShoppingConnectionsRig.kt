@@ -55,5 +55,5 @@ internal class ConnectionsRig(
     providers: Set<ShoppingProvider> = setOf(rig.provider),
 ) {
     val loop = ShoppingDrainLoop(rig.sync::drain, { rig.clock.nowMillis() }, scope)
-    val connections = ShoppingConnections(rig.store, providers, rig.sync, rig.lock, loop, rig.learning, access, toasts, scope)
+    val connections = ShoppingConnections(rig.store, providers, setOf(rig.provider), rig.recipes, rig.sync, rig.lock, loop, rig.learning, access, toasts, rig.clock, scope)
 }
