@@ -213,6 +213,20 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
     }
 
     @Test
+    fun recipeFilesAreAddedToAListFoundByTheAddsOwnRead() = runTest {
+        val c = connections(files = recipeFiles())
+        c.rig.connect()
+        c.rig.provider.recipesConfig = mapOf("recipes" to "found")
+        c.rig.provider.recipesNeedConfig = true
+
+        assertThat(c.connections.addRecipeFiles()).isEqualTo(2)
+
+        assertThat(c.rig.store.connectionNow()!!.connection.config).containsEntry("recipes", "found")
+        assertThat(c.rig.recipes.recipesNow().map { it.title }).containsExactly("Lentil pie", "Bean stew").inOrder()
+        assertThat(c.toasts.messages).containsExactly("Added 2 recipes.")
+    }
+
+    @Test
     fun aRecipeAlreadyInTheListIsNotAddedAgainWhateverItsCase() = runTest {
         val c = connections(files = recipeFiles())
         c.rig.connect()

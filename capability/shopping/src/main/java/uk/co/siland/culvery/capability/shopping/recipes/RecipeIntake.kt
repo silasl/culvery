@@ -92,8 +92,7 @@ class RecipeIntake @Inject constructor(
     /** Keeps the read, and the config entries merged into the connection as it stands now; that connection, or null when it went. */
     private suspend fun keepRead(connectionId: String, entries: Map<String, String>, recipes: List<RecipeTask>): Connection? =
         guarded(connectionId) { stored ->
-            val conn = stored.connection.copy(config = stored.connection.config + entries)
-            if (conn != stored.connection) shopping.replaceConnection(conn)
+            val conn = shopping.mergeConfig(stored, entries)
             this.recipes.saveRead(recipes, clock.nowMillis())
             Log.i(TAG, "read ${recipes.size}")
             conn

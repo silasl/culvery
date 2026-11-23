@@ -63,6 +63,9 @@ class SampleShoppingProvider(
     /** The config entries a read of the recipes hands back. */
     var recipesConfig: Map<String, String> = emptyMap()
 
+    /** A write or add of a recipe fails with [ListGoneException] unless the connection's config holds [recipesConfig], as Google's does. */
+    var recipesNeedConfig: Boolean = false
+
     /** A read of the recipes takes its answer, then runs this before giving it. */
     var duringRecipes: suspend () -> Unit = {}
 
@@ -190,6 +193,7 @@ class SampleShoppingProvider(
 
     override suspend fun writeRecipe(conn: Connection, id: String, title: String, note: String, readAt: Instant): RecipeTask? {
         beginRecipes("write $id")
+        needConfig(conn)
         val at = openRecipes.indexOfFirst { it.id == id }
         if (at < 0) throw ItemGoneException()
         if (openRecipes[at].changedAt != readAt) return null
@@ -198,7 +202,12 @@ class SampleShoppingProvider(
 
     override suspend fun addRecipe(conn: Connection, title: String, note: String): RecipeTask {
         beginRecipes("addRecipe")
+        needConfig(conn)
         return recipeFromAPhone(title, note)
+    }
+
+    private fun needConfig(conn: Connection) {
+        if (recipesNeedConfig && !conn.config.entries.containsAll(recipesConfig.entries)) throw ListGoneException()
     }
 
     override suspend fun remakeRecipes(conn: Connection): Map<String, String> {

@@ -65,6 +65,13 @@ class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
         check(count == 1) { "replaceConnection: no stored connection with that id" }
     }
 
+    /** [stored]'s connection with [entries] added to its config, stored if that changed it (24 ruling 14); call it holding [ShoppingLock] on a fresh [stored]. */
+    suspend fun mergeConfig(stored: StoredShopping, entries: Map<String, String>): Connection {
+        val merged = stored.connection.copy(config = stored.connection.config + entries)
+        if (merged != stored.connection) replaceConnection(merged)
+        return merged
+    }
+
     /** Stops using the list: the connection, what was read, the recipes' copy and the queue go; what was learned stays. */
     suspend fun stop() = db.withTransaction {
         dao.deleteConnection()

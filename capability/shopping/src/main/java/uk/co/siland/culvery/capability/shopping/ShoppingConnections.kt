@@ -95,9 +95,8 @@ class ShoppingConnections @Inject constructor(
         withRecipeSource(false, { e -> Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})") }) { stored, source ->
             val entries = source.remakeRecipes(stored.connection)
             lock.withLock {
-                // Merged into the connection as it stands, so a Shopping list remade meanwhile isn't put back (24 ruling 14).
                 val now = store.connectionNow(stored.connection.id) ?: return@withLock false
-                store.replaceConnection(now.connection.copy(config = now.connection.config + entries))
+                store.mergeConfig(now, entries)
                 recipes.saveRead(emptyList(), clock.nowMillis())
                 true
             }
@@ -110,11 +109,15 @@ class ShoppingConnections @Inject constructor(
     suspend fun addRecipeFiles(): Int? =
         withRecipeSource(null, { e -> Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})") }) { stored, source ->
             val files = recipeFiles.read()
-            val known = source.recipes(stored.connection).recipes.mapTo(HashSet()) { textKey(it.title) }
+            val read = source.recipes(stored.connection)
+            // The read may have found or made the list: the adds need its entries.
+            val conn = lock.withLock { store.connectionNow(stored.connection.id)?.let { store.mergeConfig(it, read.config) } }
+                ?: return@withRecipeSource null
+            val known = read.recipes.mapTo(HashSet()) { textKey(it.title) }
             var added = 0
             for ((title, note) in files) {
                 if (!known.add(textKey(title))) continue
-                val task = source.addRecipe(stored.connection, title, note)
+                val task = source.addRecipe(conn, title, note)
                 added++
                 val stillConnected = lock.withLock { store.connectionNow(stored.connection.id)?.also { recipes.put(task) } != null }
                 if (!stillConnected) break
