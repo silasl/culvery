@@ -1,0 +1,35 @@
+package uk.co.siland.culvery.provider.shopping_recipes_web
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import uk.co.siland.culvery.capability.shopping.recipes.Aside
+import uk.co.siland.culvery.capability.shopping.recipes.ReadIngredient
+
+class IngredientLinesTest {
+    private val lines = listOf(
+        "2 tbsp olive oil" to ReadIngredient("Olive oil", "2 tbsp"),
+        "2 onions, chopped" to ReadIngredient("Onions", "2"),
+        "1kg/2lb 4oz lean beef mince" to ReadIngredient("Lean beef mince", "1kg"),
+        "2 x 400g tins chopped tomatoes" to ReadIngredient("Chopped tomatoes", "2 x 400g tins"),
+        "250ml/9fl oz red wine (optional)" to ReadIngredient("Red wine", "250ml", Aside.OPTIONAL),
+        "1 large bunch fresh coriander leaves, roughly chopped" to ReadIngredient("Fresh coriander leaves", "1 large bunch"),
+        "2 red peppers chopped into thin strips" to ReadIngredient("Red peppers", "2"),
+        "300g broccoli cut into large florets" to ReadIngredient("Broccoli", "300g"),
+        "½ tsp dried chilli flakes (optional)" to ReadIngredient("Dried chilli flakes", "½ tsp", Aside.OPTIONAL),
+        "1½ tbsp dark brown sugar" to ReadIngredient("Dark brown sugar", "1½ tbsp"),
+        "8 sundried tomatoes (preserved in olive oil), drained and thickly sliced" to ReadIngredient("Sundried tomatoes", "8"),
+        "50g/2oz Parmesan (or a similar vegetarian alternative), finely grated" to ReadIngredient("Parmesan", "50g"),
+        "12 lasagne sheets " to ReadIngredient("Lasagne sheets", "12"),
+        "good shake of Worcestershire sauce" to ReadIngredient("Worcestershire sauce", "good shake"),
+        "1 beef stock cube" to ReadIngredient("Beef stock cube", "1"),
+        "Extra-virgin olive oil" to ReadIngredient("Extra-virgin olive oil", ""),
+        "salt and freshly ground black pepper" to ReadIngredient("Salt and freshly ground black pepper", ""),
+        "1 cinnamon stick or ½ tsp ground cinnamon" to ReadIngredient("1 cinnamon stick or ½ tsp ground cinnamon", ""),
+        "lime wedges, rice and soured cream, to serve" to ReadIngredient("Lime wedges, rice and soured cream", "", Aside.TO_SERVE),
+        "1sprig fresh rosemary" to ReadIngredient("Fresh rosemary", "1 sprig"),
+    )
+
+    @Test fun eachLineGivesItsNameAndAmount() = lines.forEach { (line, expected) -> assertEquals(line, expected, readLine(line)) }
+
+    @Test fun aLineOfNothingKeepsNothing() = assertEquals(ReadIngredient("", ""), readLine("   "))
+}
