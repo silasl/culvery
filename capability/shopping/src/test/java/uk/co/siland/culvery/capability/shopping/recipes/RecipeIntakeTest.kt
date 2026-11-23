@@ -12,7 +12,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLog
 import uk.co.siland.culvery.capability.shopping.ConnectionsRig
+import uk.co.siland.culvery.capability.shopping.ItemGoneException
 import uk.co.siland.culvery.capability.shopping.ListGoneException
+import uk.co.siland.culvery.capability.shopping.ShoppingRejectedException
 import uk.co.siland.culvery.capability.shopping.ShoppingRig
 import uk.co.siland.culvery.capability.shopping.ShoppingTestBase
 import uk.co.siland.culvery.capability.shopping.checkListAndRecipes
@@ -300,6 +302,87 @@ class RecipeIntakeTest : ShoppingTestBase() {
         rig.intake.check()
         assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR + 1)
         assertThat(rig.onPhone().last().title).isEqualTo("Dish 10")
+    }
+
+    @Test
+    fun aTaskDeletedOnAPhoneBeforeItsWriteIsSkippedAndThePassGoesOn() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"))
+        rig.provider.recipeFromAPhone("", LINK)
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        rig.reader.onRead = { link -> if (link == LINK) rig.provider.failNext = ItemGoneException() }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().map { it.title }).containsExactly("", "Lentil soup").inOrder()
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+        assertThat(logs()).doesNotContain("A pass failed (ItemGoneException)")
+    }
+
+    @Test
+    fun aRefusedWriteIsRememberedForADayAndThePassGoesOn() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"))
+        val refused = rig.provider.recipeFromAPhone("", LINK)
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        rig.reader.onRead = { link -> if (link == LINK) rig.provider.failNext = ShoppingRejectedException() }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.onPhone().map { it.title }).containsExactly("", "Lentil soup").inOrder()
+        assertThat(rig.recipes.failuresNow()[refused.id]?.why).isEqualTo(PageFailure.REFUSED)
+        assertThat(logs()).contains("page failed (REFUSED)")
+    }
+
+    @Test
+    fun aRefusedAddOfAPagesOtherRecipeIsLeftAndThePassGoesOn() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"), recipe("Flatbread", "Strong flour" to "500g"))
+        rig.reader.pages[OTHER_LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        rig.provider.refusingRecipe = "Flatbread"
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().map { it.title }).containsExactly("Lentil soup", "Bean stew").inOrder()
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+    }
+
+    @Test
+    fun aLongPageNameIsCutAtAWord() = runTest {
+        val rig = connected()
+        val name = "Bean stew with " + "beans ".repeat(400)
+        rig.reader.pages[LINK] = found(recipe(name, "Butter beans" to "2 tins"))
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        val title = rig.onPhone().single().title
+        assertThat(title.length).isAtMost(RECIPE_TITLE_MAX_CHARS)
+        assertThat(title).endsWith(" beans")
+        assertThat(name).startsWith(title)
+    }
+
+    @Test
+    fun aBlankPageNameKeepsTheTasksTitle() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe(" ", "Butter beans" to "2 tins"))
+        rig.provider.recipeFromAPhone(LINK, "")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().single().title).isEqualTo(LINK)
+        assertThat(rig.onPhone().single().note).startsWith(LINK)
     }
 
     @Test

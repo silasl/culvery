@@ -13,8 +13,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import uk.co.siland.culvery.capability.shopping.ItemGoneException
 import uk.co.siland.culvery.capability.shopping.ListGoneException
 import uk.co.siland.culvery.capability.shopping.ShoppingLock
+import uk.co.siland.culvery.capability.shopping.ShoppingRejectedException
 import uk.co.siland.culvery.capability.shopping.ShoppingStore
 import uk.co.siland.culvery.capability.shopping.StoredShopping
 import uk.co.siland.culvery.core.plugin.Connection
@@ -30,6 +32,9 @@ const val RECIPE_RETRY_MS = 24 * 60 * 60_000L
 
 /** At most this many pages are read in an hour, so a flooded list can't make the tablet hammer a site (24 §5.3). */
 const val RECIPE_READS_PER_HOUR = 10
+
+/** A title the wall writes is cut to this, at a word. */
+const val RECIPE_TITLE_MAX_CHARS = 1_024
 
 private const val TAG = "Recipes"
 private const val HOUR_MS = 60 * 60_000L
@@ -132,25 +137,38 @@ class RecipeIntake @Inject constructor(
             is PageRead.Found -> page.recipes
         }
         val titleKey = textKey(task.title)
-        val chosen = found.firstOrNull { textKey(it.name) == titleKey } ?: found.first()
+        val chosen = found.firstOrNull { textKey(titleOf(it)) == titleKey } ?: found.first()
         val keys = cupboardKeys(taken.tasks.filter { it.id != task.id }.map { parseNote(it.title, it.note) })
-        val title = if (takesPageName(task.title, link)) chosen.name else task.title
+        val title = if (takesPageName(task.title, link) && chosen.name.isNotBlank()) titleOf(chosen) else task.title
         val text = writeNote(noteFrom(link, chosen, keys))
         // A note that reads back with no ingredients would be waiting again, so the page would be read and written every pass.
         if (parseNote(title, text).ingredients.isEmpty()) return failed(connectionId, task, PageFailure.NO_RECIPE)
-        val written = source.writeRecipe(conn, task.id, title, text, readAt = task.changedAt)
+        val written = try {
+            source.writeRecipe(conn, task.id, title, text, readAt = task.changedAt)
+        } catch (_: ItemGoneException) {
+            // Deleted on a phone since the read.
+            return true
+        } catch (_: ShoppingRejectedException) {
+            return failed(connectionId, task, PageFailure.REFUSED)
+        }
         if (written == null) {
             Log.i(TAG, "write skipped, changed")
             return true
         }
         if (!keep(connectionId, taken, written, at)) return false
         for (other in found) {
-            val otherKey = textKey(other.name)
+            val otherTitle = titleOf(other)
+            val otherKey = textKey(otherTitle)
             if (other === chosen || taken.tasks.any { textKey(it.title) == otherKey }) continue
             val otherText = writeNote(noteFrom(link, other, keys))
-            if (parseNote(other.name, otherText).ingredients.isEmpty()) continue
+            if (parseNote(otherTitle, otherText).ingredients.isEmpty()) continue
             if (!holds(connectionId)) return false
-            if (!keep(connectionId, taken, source.addRecipe(conn, other.name, otherText))) return false
+            val added = try {
+                source.addRecipe(conn, otherTitle, otherText)
+            } catch (_: ShoppingRejectedException) {
+                continue
+            }
+            if (!keep(connectionId, taken, added)) return false
         }
         return true
     }
@@ -206,6 +224,14 @@ class RecipeIntake @Inject constructor(
 private class Taken(read: List<RecipeTask>) {
     val tasks = read.toMutableList()
     var count = 0
+}
+
+/** [recipe]'s name cut to [RECIPE_TITLE_MAX_CHARS] at a word. */
+private fun titleOf(recipe: PageRecipe): String {
+    val name = recipe.name
+    if (name.length <= RECIPE_TITLE_MAX_CHARS) return name
+    val cut = name.substring(0, RECIPE_TITLE_MAX_CHARS + 1).indexOfLast(Char::isWhitespace)
+    return name.substring(0, if (cut > 0) cut else RECIPE_TITLE_MAX_CHARS).trimEnd()
 }
 
 /** A title that is empty, the link, or the link's site was not typed by a person, so it takes the recipe's name. */

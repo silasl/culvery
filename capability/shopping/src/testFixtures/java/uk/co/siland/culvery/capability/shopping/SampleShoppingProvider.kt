@@ -57,6 +57,9 @@ class SampleShoppingProvider(
     /** An add of this text is refused with [ShoppingRejectedException]. */
     var refusing: String? = null
 
+    /** An add of a recipe with this title is refused with [ShoppingRejectedException]. */
+    var refusingRecipe: String? = null
+
     /** Every recipe call fails with [ListGoneException] until [remakeRecipes]. */
     var recipesGone: Boolean = false
 
@@ -203,6 +206,7 @@ class SampleShoppingProvider(
     override suspend fun addRecipe(conn: Connection, title: String, note: String): RecipeTask {
         beginRecipes("addRecipe")
         needConfig(conn)
+        if (title == refusingRecipe) throw ShoppingRejectedException()
         return recipeFromAPhone(title, note)
     }
 
