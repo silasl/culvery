@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
 import uk.co.siland.culvery.core.plugin.ApplicationScope
 import uk.co.siland.culvery.core.plugin.FailureRun
 import uk.co.siland.culvery.core.plugin.ScreenLit
@@ -33,6 +34,15 @@ const val SHOPPING_BACKOFF_CAP_MS = 300_000L
 
 private const val TAG = "ShoppingChecks"
 
+/** Recipes are read even when the list's own read fails (24 ruling 13); that failure still reaches the checks' backoff. */
+internal suspend fun checkListAndRecipes(sync: ShoppingSync, intake: RecipeIntake) {
+    try {
+        sync.check()
+    } finally {
+        intake.check()
+    }
+}
+
 /**
  * Reads the list on a timer rather than subscribing (10 §4.4): only while a list is connected, the screen is lit and a
  * screen that shows it (Home's card, the Shopping tab) is on, which [watch] counts. A read is also made at once when such
@@ -46,8 +56,8 @@ class ShoppingChecks internal constructor(
     private val scope: CoroutineScope,
 ) : Startable {
     @Inject
-    constructor(store: ShoppingStore, sync: ShoppingSync, lit: ScreenLit, @ApplicationScope scope: CoroutineScope) :
-        this(store.connection.map { it != null }, lit.lit, sync::check, scope)
+    constructor(store: ShoppingStore, sync: ShoppingSync, intake: RecipeIntake, lit: ScreenLit, @ApplicationScope scope: CoroutineScope) :
+        this(store.connection.map { it != null }, lit.lit, { checkListAndRecipes(sync, intake) }, scope)
 
     private val watchers = MutableStateFlow(0)
     private val asked = Channel<Unit>(Channel.CONFLATED)

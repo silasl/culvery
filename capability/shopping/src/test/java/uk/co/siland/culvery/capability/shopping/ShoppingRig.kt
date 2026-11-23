@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import uk.co.siland.culvery.capability.shopping.db.QueuedEntity
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.ToastAction
 import uk.co.siland.culvery.core.plugin.Toaster
@@ -53,6 +55,11 @@ internal class ShoppingRig(
         private set
     var sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
         private set
+    val reader = SampleRecipeReader()
+    var recipes = RecipeStore(db)
+        private set
+    var intake = RecipeIntake(store, recipes, setOf(provider), setOf(reader), lock, clock)
+        private set
 
     private fun build(): ShoppingDatabase {
         val builder = if (fileName == null) {
@@ -70,6 +77,8 @@ internal class ShoppingRig(
         store = ShoppingStore(db)
         learning = ShoppingLearning(store, clock)
         sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
+        recipes = RecipeStore(db)
+        intake = RecipeIntake(store, recipes, setOf(provider), setOf(reader), lock, clock)
     }
 
     suspend fun connect() = store.connect(conn)

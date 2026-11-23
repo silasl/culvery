@@ -85,6 +85,8 @@ import uk.co.siland.culvery.capability.shopping.ShoppingStore
 import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.capability.weather.Condition
 import uk.co.siland.culvery.capability.weather.DailyWeather
 import uk.co.siland.culvery.capability.weather.HeaderWeather
@@ -377,7 +379,8 @@ class ShellScreenshotTest {
 
             override suspend fun duck(forMillis: Long) = Unit
         }
-        val checks = ShoppingChecks(store, sync, object : ScreenLit {
+        val intake = RecipeIntake(store, RecipeStore(db), setOf(provider), emptySet(), lock, wall)
+        val checks = ShoppingChecks(store, sync, intake, object : ScreenLit {
             override val lit = MutableStateFlow(false)
         }, shoppingScope)
         val actions = ShoppingActions(store, learning, lock, loop, checks, toaster, wall, shoppingScope)

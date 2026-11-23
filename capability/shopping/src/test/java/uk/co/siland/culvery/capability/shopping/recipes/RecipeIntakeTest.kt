@@ -1,0 +1,450 @@
+package uk.co.siland.culvery.capability.shopping.recipes
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLog
+import uk.co.siland.culvery.capability.shopping.ListGoneException
+import uk.co.siland.culvery.capability.shopping.ShoppingRig
+import uk.co.siland.culvery.capability.shopping.ShoppingTestBase
+import uk.co.siland.culvery.capability.shopping.checkListAndRecipes
+import uk.co.siland.culvery.core.plugin.UnreachableException
+
+private const val LINK = "https://www.example.com/bean-stew"
+private const val OTHER_LINK = "https://www.example.com/lentil-soup"
+private const val HOUR_MS = 60 * 60_000L
+
+/** 24 §5.2: a link sent from a phone is read once it has settled, written back only if no one changed it, and kept on the tablet. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class RecipeIntakeTest : ShoppingTestBase() {
+    @Before
+    fun clearLogs() = ShadowLog.clear()
+
+    private fun recipe(name: String, vararg ingredients: Pair<String, String>) =
+        PageRecipe(name, "4", ingredients.map { (n, amount) -> ReadIngredient(n, amount) })
+
+    private fun found(vararg recipes: PageRecipe) = PageRead.Found(recipes.toList())
+
+    private val beanStew = recipe("Bean stew", "Butter beans" to "2 tins", "Olive oil" to "2 tbsp")
+    private val beanStewNote = "$LINK\nServes 4\n\nButter beans (2 tins)\n\nCupboard:\nOlive oil (2 tbsp)"
+
+    private suspend fun TestScope.connected(): ShoppingRig = rig().also { it.connect() }
+
+    private suspend fun ShoppingRig.onPhone(): List<RecipeTask> = provider.recipes(conn).recipes
+
+    private fun logs(): List<String> = ShadowLog.getLogsForTag("Recipes").map { it.msg }
+
+    @Test
+    fun aLinkInTheNotesIsReadAndItsNoteWritten() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        val task = rig.onPhone().single()
+        assertThat(task.title).isEqualTo("Bean stew")
+        assertThat(task.note).isEqualTo(beanStewNote)
+        assertThat(rig.recipes.recipesNow()).containsExactly(task)
+        assertThat(logs()).containsExactly("read 1", "taken in 1").inOrder()
+    }
+
+    @Test
+    fun aLinkAsTheTitleTakesTheRecipesName() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone(LINK, "")
+        rig.provider.recipeFromAPhone("example.com", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().map { it.title to it.note }).containsExactly("Bean stew" to beanStewNote, "Bean stew" to beanStewNote)
+    }
+
+    @Test
+    fun aPersonsTitleIsKept() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("Gran’s stew", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().map { it.title to it.note }).containsExactly("Gran’s stew" to beanStewNote)
+    }
+
+    @Test
+    fun aTaskChangedInTheLastMinuteIsLeft() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS - 1)
+
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(0)
+        assertThat(rig.onPhone().single().note).isEqualTo(LINK)
+
+        advanceTimeBy(1)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.onPhone().single().note).isEqualTo(beanStewNote)
+    }
+
+    @Test
+    fun aTaskWithAnIngredientLineIsNeverWritten() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", "$LINK\nButter beans")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(0)
+        assertThat(rig.provider.calls.filter { it.startsWith("write") || it == "addRecipe" }).isEmpty()
+        assertThat(rig.onPhone().single().note).isEqualTo("$LINK\nButter beans")
+    }
+
+    @Test
+    fun aTaskEditedOnAPhoneDuringTheReadIsNotWritten() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        var readingDuringTheRead = emptySet<String>()
+        rig.reader.onRead = {
+            readingDuringTheRead = rig.intake.reading.value
+            rig.provider.editRecipeOnAPhone(task.id, "$LINK\nButter beans (1 tin)")
+        }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(readingDuringTheRead).containsExactly(task.id)
+        assertThat(rig.intake.reading.value).isEmpty()
+        assertThat(rig.onPhone().single().note).isEqualTo("$LINK\nButter beans (1 tin)")
+        assertThat(rig.recipes.recipesNow().single().note).isEqualTo(LINK)
+        assertThat(logs()).contains("write skipped, changed")
+        assertThat(logs()).doesNotContain("taken in 1")
+    }
+
+    @Test
+    fun twoRecipesOnAPageMakeTwoTasks() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"), recipe("Flatbread", "Strong flour" to "500g"))
+        rig.provider.recipeFromAPhone(LINK, "")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        val tasks = rig.onPhone()
+        assertThat(tasks.map { it.title to it.note }).containsExactly(
+            "Lentil soup" to "$LINK\nServes 4\n\nRed lentils (250g)",
+            "Flatbread" to "$LINK\nServes 4\n\nCupboard:\nStrong flour (500g)",
+        ).inOrder()
+        assertThat(rig.recipes.recipesNow()).isEqualTo(tasks)
+        assertThat(logs()).contains("taken in 2")
+    }
+
+    @Test
+    fun readingThatPageAgainAddsNothing() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"), recipe("Flatbread", "Strong flour" to "500g"))
+        rig.provider.recipeFromAPhone(LINK, "")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        val first = rig.onPhone()
+
+        // Both lines cleared on a phone: the second is no longer the page's first recipe, so it must take its own by name.
+        first.forEach { rig.provider.editRecipeOnAPhone(it.id, LINK) }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(3)
+        assertThat(rig.onPhone().map { it.title to it.note }).isEqualTo(first.map { it.title to it.note })
+        assertThat(rig.provider.calls.count { it == "addRecipe" }).isEqualTo(1)
+    }
+
+    @Test
+    fun aFailureIsRememberedAndNotRetriedInsideADay() = runTest {
+        val rig = connected()
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+        advanceTimeBy(RECIPE_RETRY_MS - 1)
+        rig.intake.check()
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.recipes.failuresNow()).containsExactly(
+            task.id,
+            RecipeFailure(PageFailure.NO_RECIPE, RECIPE_SETTLE_MS, task.changedAt.toEpochMilli()),
+        )
+        assertThat(rig.onPhone().single().note).isEqualTo(LINK)
+        assertThat(logs()).contains("page failed (NO_RECIPE)")
+
+        advanceTimeBy(1)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(2)
+    }
+
+    @Test
+    fun tryAgainReadsAtOnce() = runTest {
+        val rig = connected()
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        rig.reader.pages[LINK] = found(beanStew)
+
+        rig.intake.tryAgain(task.id)
+
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+        assertThat(rig.onPhone().single().note).isEqualTo(beanStewNote)
+    }
+
+    @Test
+    fun tryAgainDoesNotWaitForTheSettleMinute() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        val task = rig.provider.recipeFromAPhone("", LINK)
+
+        rig.intake.tryAgain(task.id)
+
+        assertThat(rig.onPhone().single().note).isEqualTo(beanStewNote)
+    }
+
+    @Test
+    fun anEditOnAPhoneClearsTheFailure() = runTest {
+        val rig = connected()
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"))
+
+        rig.provider.editRecipeOnAPhone(task.id, OTHER_LINK)
+        rig.intake.check()
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+        assertThat(rig.reader.reads).isEqualTo(1)
+
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.onPhone().single().note).isEqualTo("$OTHER_LINK\nServes 4\n\nRed lentils (250g)")
+    }
+
+    @Test
+    fun theEleventhPageInAnHourWaits() = runTest {
+        val rig = connected()
+        val links = (1..RECIPE_READS_PER_HOUR + 1).map { "https://www.example.com/dish-$it" }
+        links.forEachIndexed { at, link ->
+            rig.reader.pages[link] = found(recipe("Dish $at", "Butter beans" to "1 tin"))
+            rig.provider.recipeFromAPhone("", link)
+        }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR)
+        assertThat(rig.onPhone().last().note).isEqualTo(links.last())
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+
+        advanceTimeBy(HOUR_MS - 1)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR)
+
+        advanceTimeBy(1)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR + 1)
+        assertThat(rig.onPhone().last().title).isEqualTo("Dish 10")
+    }
+
+    @Test
+    fun aDeletedListSetsListGoneAndKeepsTheCopy() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.intake.check()
+
+        rig.provider.recipesGone = true
+        rig.intake.check()
+
+        assertThat(rig.recipes.listGone.first()).isTrue()
+        assertThat(rig.recipes.recipesNow()).hasSize(1)
+        assertThat(logs()).containsExactly("read 1", "list gone").inOrder()
+    }
+
+    @Test
+    fun aSourceThatThrowsLeavesTheCopyAndDoesNotThrow() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.intake.check()
+
+        rig.provider.failNext = UnreachableException()
+        rig.intake.check()
+        rig.provider.failNext = IllegalStateException()
+        rig.intake.check()
+
+        assertThat(rig.recipes.recipesNow()).hasSize(1)
+        assertThat(rig.recipes.listGone.first()).isFalse()
+        assertThat(logs()).containsExactly(
+            "read 1",
+            "A pass failed (UnreachableException)",
+            "A pass failed (IllegalStateException)",
+        ).inOrder()
+    }
+
+    @Test
+    fun shoppingStoppedDuringTheReadLeavesNoRecipes() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        rig.provider.recipesConfig = mapOf("recipes" to "list-r")
+        rig.provider.duringRecipes = { rig.lock.withLock { rig.store.stop() } }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.store.connectionNow()).isNull()
+        assertThat(rig.recipes.recipesNow()).isEmpty()
+        assertThat(rig.reader.reads).isEqualTo(0)
+        assertThat(rig.provider.calls).containsExactly("recipes")
+    }
+
+    @Test
+    fun shoppingStoppedDuringAPageReadWritesNothing() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        rig.reader.onRead = { rig.lock.withLock { rig.store.stop() } }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.recipesNow()).isEmpty()
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+        assertThat(rig.provider.calls).containsExactly("recipes")
+    }
+
+    @Test
+    fun aFailureFoundAfterStoppingIsNotKept() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("", LINK)
+        rig.reader.onRead = { rig.lock.withLock { rig.store.stop() } }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.failuresNow()).isEmpty()
+    }
+
+    @Test
+    fun reconnectingDuringTheReadLeavesNoRecipesAndNoListOnTheNewConnection() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.provider.recipesConfig = mapOf("recipes" to "list-r")
+        rig.provider.duringRecipes = { rig.lock.withLock { rig.store.connect(rig.conn.copy(id = "c2")) } }
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.recipesNow()).isEmpty()
+        assertThat(rig.store.connectionNow()!!.connection.config).isEmpty()
+    }
+
+    @Test
+    fun aShoppingListRemadeDuringTheReadKeepsItsNewList() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.provider.recipesConfig = mapOf("recipes" to "list-r")
+        rig.provider.duringRecipes = {
+            rig.lock.withLock { rig.store.replaceConnection(rig.conn.copy(config = mapOf("list" to "new"))) }
+        }
+
+        rig.intake.check()
+
+        assertThat(rig.store.connectionNow()!!.connection.config).containsExactly("list", "new", "recipes", "list-r")
+        assertThat(rig.recipes.recipesNow()).hasSize(1)
+    }
+
+    @Test
+    fun recipesAreReadWhenTheShoppingReadFails() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.provider.failNext = ListGoneException()
+
+        val thrown = runCatching { checkListAndRecipes(rig.sync, rig.intake) }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(ListGoneException::class.java)
+        assertThat(rig.recipes.recipesNow()).hasSize(1)
+    }
+
+    @Test
+    fun aCupboardLineInOneRecipeMovesTheSameIngredientInTheNextRead() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Falafel", "Chickpeas (1 tin)\n\nCupboard:\nTahini (2 tbsp)")
+        rig.reader.pages[LINK] = found(recipe("Lamb flatbreads", "Lamb mince" to "500g", "Tahini" to "3 tbsp"))
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone().last().note).isEqualTo("$LINK\nServes 4\n\nLamb mince (500g)\n\nCupboard:\nTahini (3 tbsp)")
+    }
+
+    @Test
+    fun anExistingNoteIsNeverMoved() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Falafel", "Chickpeas (1 tin)\n\nCupboard:\nTahini (2 tbsp)")
+        rig.provider.recipeFromAPhone("Hummus", "Tahini (2 tbsp)\nOlive oil (3 tbsp)")
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        val phone = rig.onPhone()
+        assertThat(phone[0].note).isEqualTo("Chickpeas (1 tin)\n\nCupboard:\nTahini (2 tbsp)")
+        assertThat(phone[1].note).isEqualTo("Tahini (2 tbsp)\nOlive oil (3 tbsp)")
+        assertThat(rig.provider.calls.filter { it.startsWith("write") }).containsExactly("write ${phone[2].id}")
+    }
+
+    @Test
+    fun noLogLineCarriesANameOrALink() = runTest {
+        val rig = connected()
+        val secret = "https://secret.example/saffron-stew"
+        rig.reader.pages[secret] = found(
+            recipe("Saffron stew", "Saffron" to "1 pinch", "Quince" to "2"),
+            recipe("Quince tart", "Quince" to "3"),
+        )
+        rig.provider.recipeFromAPhone(secret, "")
+        val unread = rig.provider.recipeFromAPhone("Saffron rice", "https://secret.example/rice")
+        val edited = rig.provider.recipeFromAPhone("Quince jelly", "https://secret.example/jelly")
+        rig.reader.pages["https://secret.example/jelly"] = found(recipe("Quince jelly", "Quince" to "1kg"))
+        rig.reader.onRead = { link ->
+            if (link.endsWith("jelly")) rig.provider.editRecipeOnAPhone(edited.id, "https://secret.example/jelly\nQuince")
+        }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        rig.intake.tryAgain(unread.id)
+
+        for (failure in listOf(
+            UnreachableException("Saffron stew https://secret.example/saffron-stew"),
+            ListGoneException("Saffron stew"),
+            IllegalStateException("Quince"),
+        )) {
+            rig.provider.failNext = failure
+            rig.intake.check()
+        }
+
+        val logged = ShadowLog.getLogs().map { it.msg.orEmpty().lowercase() }
+        assertThat(logs()).containsAtLeast("taken in 2", "page failed (NO_RECIPE)", "write skipped, changed", "list gone")
+        assertThat(logged.filter { line -> listOf("saffron", "quince", "secret", "stew", "rice", "jelly").any { it in line } }).isEmpty()
+    }
+}

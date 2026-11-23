@@ -61,6 +61,12 @@ class SampleShoppingProvider(
     /** Every recipe call fails with [ListGoneException] until [remakeRecipes]. */
     var recipesGone: Boolean = false
 
+    /** The config entries a read of the recipes hands back. */
+    var recipesConfig: Map<String, String> = emptyMap()
+
+    /** A read of the recipes takes its answer, then runs this before giving it. */
+    var duringRecipes: suspend () -> Unit = {}
+
     private val _calls = mutableListOf<String>()
 
     /** What was called, such as "items", "add", "tick g1", "history". */
@@ -178,7 +184,9 @@ class SampleShoppingProvider(
 
     override suspend fun recipes(conn: Connection): RecipesRead {
         beginRecipes("recipes")
-        return RecipesRead(emptyMap(), openRecipes.toList())
+        val answer = RecipesRead(recipesConfig, openRecipes.toList())
+        duringRecipes()
+        return answer
     }
 
     override suspend fun writeRecipe(conn: Connection, id: String, title: String, note: String, readAt: Instant): RecipeTask? {
