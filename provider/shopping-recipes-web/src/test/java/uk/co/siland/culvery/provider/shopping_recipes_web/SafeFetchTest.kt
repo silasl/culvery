@@ -278,7 +278,7 @@ class SafeFetchTest {
 
     @Test
     fun aCancelledFetchStaysCancelled() = runBlocking {
-        server.enqueue(page().setHeadersDelay(5, TimeUnit.SECONDS))
+        server.enqueue(page().setHeadersDelay(1, TimeUnit.SECONDS))
         val fetching = async(Dispatchers.Default) { fetch().get(link()) }
         assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
         fetching.cancelAndJoin()
@@ -324,6 +324,7 @@ class SafeFetchTest {
         assertThat(client.cookieJar).isEqualTo(CookieJar.NO_COOKIES)
         assertThat(client.cache).isNull()
         assertThat(client.dns).isInstanceOf(PublicDns::class.java)
+        assertThrows(NotPublic::class.java) { client.dns.lookup("localhost") }
     }
 
     @Test
