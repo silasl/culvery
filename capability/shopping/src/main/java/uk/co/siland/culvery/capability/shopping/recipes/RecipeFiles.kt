@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
@@ -43,7 +44,7 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
         val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         if (attributes.isRegularFile && attributes.size() <= RECIPE_FILE_MAX_BYTES) {
             // One byte more than the limit, in case the file grew since its size was read.
-            val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(RECIPE_FILE_MAX_BYTES + 1) }
+            val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readAtMost(RECIPE_FILE_MAX_BYTES + 1) }
             if (bytes.size <= RECIPE_FILE_MAX_BYTES) titleAndNote(decode(bytes))?.takeIf { it.second.length <= NOTE_MAX_CHARS } else null
         } else {
             null
@@ -53,6 +54,18 @@ class RecipeFiles(private val folder: () -> File?, private val io: CoroutineDisp
     } catch (_: SecurityException) {
         null
     }
+}
+
+// InputStream.readNBytes needs API 33; minSdk is 29.
+private fun InputStream.readAtMost(limit: Int): ByteArray {
+    val buffer = ByteArray(limit)
+    var filled = 0
+    while (filled < limit) {
+        val got = read(buffer, filled, limit - filled)
+        if (got < 0) break
+        filled += got
+    }
+    return buffer.copyOf(filled)
 }
 
 // Malformed UTF-8 throws CharacterCodingException, an IOException.
