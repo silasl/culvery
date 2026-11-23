@@ -58,7 +58,12 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 
     val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }.distinctUntilChanged()
 
-    suspend fun setListGone() = dao.putState(RecipeStateEntity(listGone = true))
+    /** Marks the Recipes list gone; true if it wasn't already. */
+    suspend fun setListGone(): Boolean = db.withTransaction {
+        val newly = dao.stateNow()?.listGone != true
+        if (newly) dao.putState(RecipeStateEntity(listGone = true))
+        newly
+    }
 }
 
 private fun RecipeEntity.toTask() = RecipeTask(id, title, note, Instant.ofEpochMilli(changedAtMillis))

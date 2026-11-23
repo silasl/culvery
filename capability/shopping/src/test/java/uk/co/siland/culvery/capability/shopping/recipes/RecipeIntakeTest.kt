@@ -400,6 +400,30 @@ class RecipeIntakeTest : ShoppingTestBase() {
     }
 
     @Test
+    fun theReadIsLoggedOnlyWhenItsCountChanges() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans")
+        rig.intake.check()
+        rig.intake.check()
+        rig.provider.recipeFromAPhone("Lentil soup", "Red lentils")
+        rig.intake.check()
+        rig.intake.check()
+
+        assertThat(logs()).containsExactly("read 1", "read 2").inOrder()
+    }
+
+    @Test
+    fun aGoneListIsLoggedOnlyWhenItGoes() = runTest {
+        val rig = connected()
+        rig.provider.recipesGone = true
+
+        repeat(3) { rig.intake.check() }
+
+        assertThat(rig.recipes.listGone.first()).isTrue()
+        assertThat(logs()).containsExactly("list gone")
+    }
+
+    @Test
     fun aListRemadeDuringAPassIsNotMarkedGoneByIt() = runTest {
         val rig = connected()
         rig.reader.pages[LINK] = found(beanStew)

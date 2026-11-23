@@ -57,6 +57,9 @@ class RecipeIntake @Inject constructor(
     // When each page of the last hour was asked for; a restart forgets them (24 ruling 5).
     private val readTimes = ArrayDeque<Long>()
 
+    // So an unchanged read isn't logged every minute.
+    private var lastReadCount = -1
+
     private val _reading = MutableStateFlow(emptySet<String>())
 
     /** The ids being read now. */
@@ -87,8 +90,8 @@ class RecipeIntake @Inject constructor(
             throw e
         } catch (_: ListGoneException) {
             // A list made again since the pass began is not the one that went.
-            guarded(connectionId) { stored -> if (stored.connection.config == using.config) recipes.setListGone() }
-            Log.w(TAG, "list gone")
+            val newly = guarded(connectionId) { stored -> stored.connection.config == using.config && recipes.setListGone() }
+            if (newly == true) Log.w(TAG, "list gone")
         } catch (e: Exception) {
             Log.w(TAG, "A pass failed (${e::class.simpleName})")
         }
@@ -99,7 +102,8 @@ class RecipeIntake @Inject constructor(
         guarded(connectionId) { stored ->
             val conn = shopping.mergeConfig(stored, entries)
             this.recipes.saveRead(recipes)
-            Log.i(TAG, "read ${recipes.size}")
+            if (recipes.size != lastReadCount) Log.i(TAG, "read ${recipes.size}")
+            lastReadCount = recipes.size
             conn
         }
 
