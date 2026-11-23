@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.UnreachableException
 import uk.co.siland.culvery.core.plugin.WallClock
@@ -154,5 +155,52 @@ class SampleShoppingProviderTest {
         assertThat(sample.accountGoneLine).isNotEmpty()
         assertThat(sample.descriptor).isEqualTo(SAMPLE_DESCRIPTOR)
         assertThat(SAMPLE_DESCRIPTOR.userConnectable).isFalse()
+    }
+
+    @Test
+    fun aPhonesRecipeIsListed() = runTest {
+        val sample = SampleShoppingProvider(clock = clock)
+        val recipes: RecipeSource = sample
+        val made = sample.recipeFromAPhone("Pancakes", "https://example.com/p")
+        assertThat(made.changedAt).isEqualTo(now)
+        val read = recipes.recipes(conn)
+        assertThat(read.recipes).containsExactly(made)
+        assertThat(read.recipes.single().note).isEqualTo("https://example.com/p")
+        assertThat(read.config).isEmpty()
+    }
+
+    @Test
+    fun aWriteAfterAPhonesEditIsRefused() = runTest {
+        val sample = SampleShoppingProvider(clock = clock)
+        val made = sample.recipeFromAPhone("Pancakes", "link")
+        now = now.plusSeconds(30)
+        sample.editRecipeOnAPhone(made.id, "edited")
+        assertThat(sample.writeRecipe(conn, made.id, "Pancakes", "mine", made.changedAt)).isNull()
+        assertThat(sample.recipes(conn).recipes.single().note).isEqualTo("edited")
+
+        val current = sample.recipes(conn).recipes.single()
+        now = now.plusSeconds(30)
+        val written = sample.writeRecipe(conn, made.id, "Pancakes", "mine", current.changedAt)
+        assertThat(written!!.note).isEqualTo("mine")
+        assertThat(written.changedAt).isEqualTo(now)
+    }
+
+    @Test
+    fun aGoneRecipesListIsListGoneUntilRemade() = runTest {
+        val sample = SampleShoppingProvider(clock = clock)
+        sample.recipesGone = true
+        thrown<ListGoneException> { sample.recipes(conn) }
+        assertThat(sample.remakeRecipes(conn)).isNotEmpty()
+        assertThat(sample.recipesGone).isFalse()
+        assertThat(sample.recipes(conn).recipes).isEmpty()
+    }
+
+    @Test
+    fun anAddedRecipeGoesLastAndAWriteToAnUnknownOneIsGone() = runTest {
+        val sample = SampleShoppingProvider(clock = clock)
+        sample.recipeFromAPhone("Pancakes", "a")
+        val added = sample.addRecipe(conn, "Dal", "b")
+        assertThat(sample.recipes(conn).recipes.map { it.id }.last()).isEqualTo(added.id)
+        thrown<ItemGoneException> { sample.writeRecipe(conn, "nope", "t", "n", now) }
     }
 }

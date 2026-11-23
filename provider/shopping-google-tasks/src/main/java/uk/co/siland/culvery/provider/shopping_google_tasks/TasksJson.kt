@@ -15,6 +15,7 @@ internal data class TasksPage(val items: List<TaskDto> = emptyList(), val nextPa
 internal data class TaskDto(
     val id: String,
     val title: String? = null,
+    val notes: String? = null,
     val status: String? = null,
     val updated: String? = null,
     val completed: String? = null,
@@ -30,6 +31,12 @@ internal data class TaskDto(
 @Serializable
 internal data class NewTask(val title: String) {
     override fun toString(): String = "NewTask()"
+}
+
+/** A recipe's title and note as written to Google. */
+@Serializable
+internal data class TaskNote(val title: String, val notes: String) {
+    override fun toString(): String = "TaskNote()"
 }
 
 @Serializable

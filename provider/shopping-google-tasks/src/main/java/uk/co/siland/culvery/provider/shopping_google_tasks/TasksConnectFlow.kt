@@ -22,23 +22,29 @@ internal const val TASKS_DISPLAY_NAME = "Google Tasks"
 /** The name of the task list the shopping list lives in. */
 internal const val SHOPPING_LIST_TITLE = "Shopping"
 
+/** The name of the task list the recipes live in. */
+internal const val RECIPES_LIST_TITLE = "Recipes"
+
 /** The [Connection.config] key holding the Google task list's id. */
 internal const val CONFIG_LIST = "list"
 
+/** The [Connection.config] key holding the Recipes list's id. */
+internal const val CONFIG_RECIPES = "recipes"
+
 internal const val PAGE_SIZE = "100"
 
-/** The id of the account's list called "Shopping" (any case, spacing or accents), made when it has none. */
-internal suspend fun TasksApi.findOrMakeShoppingList(account: String): String {
+/** The id of the account's list called [title] (any case, spacing or accents), made when it has none. */
+internal suspend fun TasksApi.findOrMakeList(account: String, title: String): String {
     var pageToken: String? = null
     do {
         val url = url("users", "@me", "lists", query = mapOf("maxResults" to PAGE_SIZE, "pageToken" to pageToken))
         val page = send(account, "GET", url, TasksCall.TASKLISTS_LIST)
             .readOrUnreachable(TasksCall.TASKLISTS_LIST)
             .decode(TaskListsPage.serializer(), TasksCall.TASKLISTS_LIST)
-        page.items.firstOrNull { textKey(it.title.orEmpty()) == textKey(SHOPPING_LIST_TITLE) }?.let { return it.id }
+        page.items.firstOrNull { textKey(it.title.orEmpty()) == textKey(title) }?.let { return it.id }
         pageToken = page.nextPageToken
     } while (pageToken != null)
-    val body = GoogleJson.encodeToJsonElement(NewTaskList.serializer(), NewTaskList(SHOPPING_LIST_TITLE))
+    val body = GoogleJson.encodeToJsonElement(NewTaskList.serializer(), NewTaskList(title))
     return send(account, "POST", url("users", "@me", "lists"), TasksCall.TASKLISTS_INSERT, body)
         .readOrUnreachable(TasksCall.TASKLISTS_INSERT)
         .decode(TaskListDto.serializer(), TasksCall.TASKLISTS_INSERT)
@@ -80,7 +86,7 @@ internal class TasksConnectFlow(
             toaster.show("Google Tasks wasn’t allowed. Try again and tick Google Tasks.", urgent = true)
             return ConnectStep.Stopped
         }
-        val list = existing?.config?.get(CONFIG_LIST) ?: api.findOrMakeShoppingList(account)
+        val list = existing?.config?.get(CONFIG_LIST) ?: api.findOrMakeList(account, SHOPPING_LIST_TITLE)
         val id = existing?.id ?: UUID.randomUUID().toString()
         val config = existing?.config.orEmpty() + (SHOPPING_CONFIG_ACCOUNT to account) + (CONFIG_LIST to list)
         return ConnectStep.Done(Connection(id, TASKS_PROVIDER_ID, TASKS_DISPLAY_NAME, config))

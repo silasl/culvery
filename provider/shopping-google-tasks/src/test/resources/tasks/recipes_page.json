@@ -1,0 +1,9 @@
+{
+  "kind": "tasks#tasks",
+  "etag": "\"recipes\"",
+  "items": [
+    {"kind": "tasks#task", "id": "r2", "etag": "\"a\"", "title": "Lentil soup", "notes": "Lentils\nStock cube", "updated": "2026-11-20T08:00:00.000Z", "position": "00000000000000000002", "status": "needsAction"},
+    {"kind": "tasks#task", "id": "r1", "etag": "\"b\"", "title": "Pancakes", "notes": "https://example.com/pancakes", "updated": "2026-11-21T09:30:00.000Z", "position": "00000000000000000001", "status": "needsAction"},
+    {"kind": "tasks#task", "id": "r3", "etag": "\"c\"", "updated": "2026-11-21T09:31:00.000Z", "position": "00000000000000000003", "status": "needsAction"}
+  ]
+}

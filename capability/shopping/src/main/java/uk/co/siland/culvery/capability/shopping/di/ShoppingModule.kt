@@ -15,6 +15,8 @@ import uk.co.siland.culvery.capability.shopping.ShoppingChecks
 import uk.co.siland.culvery.capability.shopping.ShoppingDrainLoop
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.capability.shopping.ShoppingAccountUse
 import uk.co.siland.culvery.capability.shopping.ShoppingCapability
 import uk.co.siland.culvery.capability.shopping.ShoppingPermissionSource
@@ -29,6 +31,12 @@ abstract class ShoppingModule {
     // With no provider bound there is no Shopping tab (10 §4.2).
     @Multibinds
     abstract fun providers(): Set<ShoppingProvider>
+
+    @Multibinds
+    abstract fun recipeSources(): Set<RecipeSource>
+
+    @Multibinds
+    abstract fun pageReaders(): Set<RecipePageReader>
 
     @Binds
     @IntoSet

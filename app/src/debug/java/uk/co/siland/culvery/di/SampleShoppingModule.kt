@@ -10,6 +10,7 @@ import java.time.Instant
 import javax.inject.Singleton
 import uk.co.siland.culvery.capability.shopping.SampleShoppingProvider
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.core.plugin.WallClock
 
 /** Debug builds only: a shopping list in memory, so the walkthrough needs no Google account (10 §4.10). */
@@ -31,4 +32,8 @@ object SampleShoppingModule {
     @Provides
     @IntoSet
     fun asProvider(sample: SampleShoppingProvider): ShoppingProvider = sample
+
+    @Provides
+    @IntoSet
+    fun asRecipeSource(sample: SampleShoppingProvider): RecipeSource = sample
 }

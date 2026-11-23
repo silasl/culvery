@@ -1,5 +1,8 @@
 package uk.co.siland.culvery.capability.shopping.recipes
 
+import java.time.Instant
+import uk.co.siland.culvery.core.plugin.Connection
+
 /** Where a page puts an ingredient that is not plainly to buy. */
 enum class Aside { OPTIONAL, TO_SERVE, BASIC }
 
@@ -21,4 +24,32 @@ sealed interface PageRead {
 /** Main-safe; throws only cancellation. */
 interface RecipePageReader {
     suspend fun read(link: String): PageRead
+}
+
+/** An open task in the Recipes list. [changedAt] is when it last changed where it lives. */
+data class RecipeTask(val id: String, val title: String, val note: String, val changedAt: Instant) {
+    override fun toString() = "RecipeTask(id=$id, changedAt=$changedAt)"
+}
+
+data class RecipesRead(val config: Map<String, String>, val recipes: List<RecipeTask>) {
+    override fun toString() = "RecipesRead(config=${config.size}, recipes=${recipes.size})"
+}
+
+/**
+ * Where the house's recipes are kept. Throws what [uk.co.siland.culvery.capability.shopping.ShoppingProvider] throws;
+ * [uk.co.siland.culvery.capability.shopping.ListGoneException] means the Recipes list.
+ */
+interface RecipeSource {
+    val providerId: String
+
+    /** The open recipes in the source's order. [RecipesRead.config] holds entries to add to the connection's config: the list just found or made, else nothing. */
+    suspend fun recipes(conn: Connection): RecipesRead
+
+    /** Writes only if the task's changed time is still [readAt]; null when it has changed. */
+    suspend fun writeRecipe(conn: Connection, id: String, title: String, note: String, readAt: Instant): RecipeTask?
+
+    suspend fun addRecipe(conn: Connection, title: String, note: String): RecipeTask
+
+    /** Finds or makes the list again; the entries to add to the connection's config. */
+    suspend fun remakeRecipes(conn: Connection): Map<String, String>
 }

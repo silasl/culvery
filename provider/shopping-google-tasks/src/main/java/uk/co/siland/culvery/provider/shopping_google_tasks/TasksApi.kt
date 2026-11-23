@@ -43,11 +43,15 @@ internal value class TasksCall(override val label: String) : GoogleCallLabel {
         val TASKS_HISTORY = TasksCall("tasks.list completed")
         val TASKS_INSERT = TasksCall("tasks.insert")
         val TASKS_PATCH = TasksCall("tasks.patch")
+        val RECIPES_LIST = TasksCall("tasks.list recipes")
+        val RECIPE_GET = TasksCall("tasks.get recipe")
+        val RECIPE_PATCH = TasksCall("tasks.patch recipe")
+        val RECIPE_INSERT = TasksCall("tasks.insert recipe")
     }
 }
 
 /** A read's failure is logged once per run by the shopping checks (19 §5); the other calls log their own. */
-internal val TasksCall.isRead: Boolean get() = this == TasksCall.TASKS_LIST || this == TasksCall.TASKS_HISTORY
+internal val TasksCall.isRead: Boolean get() = this == TasksCall.TASKS_LIST || this == TasksCall.TASKS_HISTORY || this == TasksCall.RECIPES_LIST
 
 private val SERVICE = GoogleService(TAG, "Google Tasks")
 

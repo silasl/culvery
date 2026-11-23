@@ -9,6 +9,7 @@ import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.core.google.TokenSource
 import uk.co.siland.culvery.core.google.googleHttpClient
 import uk.co.siland.culvery.core.plugin.AppVersion
@@ -22,6 +23,10 @@ abstract class GoogleTasksModule {
     @Binds
     @IntoSet
     abstract fun provider(impl: GoogleTasksProvider): ShoppingProvider
+
+    @Binds
+    @IntoSet
+    abstract fun recipeSource(impl: GoogleTasksProvider): RecipeSource
 
     companion object {
         // The client stays inside TasksApi, not in the graph, so another module's OkHttpClient can't collide with it.

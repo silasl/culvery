@@ -7,6 +7,9 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeTask
+import uk.co.siland.culvery.capability.shopping.recipes.RecipesRead
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.Feature
 import uk.co.siland.culvery.core.plugin.ProviderDescriptor
@@ -23,7 +26,8 @@ val SAMPLE_DESCRIPTOR = ProviderDescriptor(
 )
 
 /**
- * An in-memory list with a history, for tests and the debug build. Ids run "g1", "g2"… in the order made. The failure
+ * An in-memory list with a history, and a Recipes list, for tests and the debug build. Ids run "g1", "g2"… in the
+ * order made; recipes run "r1", "r2"…. The failure
  * switches are checked after the call is recorded in [calls].
  */
 class SampleShoppingProvider(
@@ -33,7 +37,8 @@ class SampleShoppingProvider(
     override val descriptor: ProviderDescriptor = SAMPLE_DESCRIPTOR,
     override val accounts: Flow<ProviderAccounts> = flowOf(ProviderAccounts.Ready(emptyList())),
     override val accountGoneLine: String = "The sample account was disconnected.",
-) : ShoppingProvider {
+) : ShoppingProvider, RecipeSource {
+    override val providerId: String get() = descriptor.id
 
     /** The next call fails with this, once. */
     var failNext: Exception? = null
@@ -53,6 +58,9 @@ class SampleShoppingProvider(
     /** An add of this text is refused with [ShoppingRejectedException]. */
     var refusing: String? = null
 
+    /** Every recipe call fails with [ListGoneException] until [remakeRecipes]. */
+    var recipesGone: Boolean = false
+
     private val _calls = mutableListOf<String>()
 
     /** What was called, such as "items", "add", "tick g1", "history". */
@@ -66,6 +74,8 @@ class SampleShoppingProvider(
     private var made = 0
     private val openItems = mutableListOf<ShoppingItem>()
     private val history = mutableListOf<ShoppingItem>()
+    private var madeRecipes = 0
+    private val openRecipes = mutableListOf<RecipeTask>()
 
     init {
         open.forEach { openItems += make(it, now()) }
@@ -84,6 +94,15 @@ class SampleShoppingProvider(
     /** An item added on a phone: first on the list, with no call recorded. */
     fun addFromAPhone(text: String) {
         openItems.add(0, make(text, now()))
+    }
+
+    /** A recipe added on a phone: last on the list, with no call recorded. */
+    fun recipeFromAPhone(title: String, note: String): RecipeTask = RecipeTask("r${++madeRecipes}", title, note, now()).also { openRecipes += it }
+
+    /** The note of a recipe changed on a phone: the task's time moves to now. */
+    fun editRecipeOnAPhone(id: String, note: String) {
+        val at = openRecipes.indexOfFirst { it.id == id }
+        openRecipes[at] = openRecipes[at].copy(note = note, changedAt = now())
     }
 
     private fun begin(call: String) {
@@ -155,5 +174,35 @@ class SampleShoppingProvider(
     override suspend fun history(conn: Connection, since: Instant): List<ShoppingItem> {
         begin("history")
         return history.filter { it.changedAt >= since }
+    }
+
+    override suspend fun recipes(conn: Connection): RecipesRead {
+        beginRecipes("recipes")
+        return RecipesRead(emptyMap(), openRecipes.toList())
+    }
+
+    override suspend fun writeRecipe(conn: Connection, id: String, title: String, note: String, readAt: Instant): RecipeTask? {
+        beginRecipes("write $id")
+        val at = openRecipes.indexOfFirst { it.id == id }
+        if (at < 0) throw ItemGoneException()
+        if (openRecipes[at].changedAt != readAt) return null
+        return openRecipes[at].copy(title = title, note = note, changedAt = now()).also { openRecipes[at] = it }
+    }
+
+    override suspend fun addRecipe(conn: Connection, title: String, note: String): RecipeTask {
+        beginRecipes("addRecipe")
+        return recipeFromAPhone(title, note)
+    }
+
+    override suspend fun remakeRecipes(conn: Connection): Map<String, String> {
+        _calls += "remakeRecipes"
+        recipesGone = false
+        openRecipes.clear()
+        return mapOf("recipes" to "new")
+    }
+
+    private fun beginRecipes(call: String) {
+        begin(call)
+        if (recipesGone) throw ListGoneException()
     }
 }
