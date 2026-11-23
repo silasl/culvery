@@ -4,15 +4,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -48,6 +55,7 @@ import uk.co.siland.culvery.core.ui.HhButton
 import uk.co.siland.culvery.core.ui.HhType
 import uk.co.siland.culvery.core.ui.PersonPalette
 import uk.co.siland.culvery.core.ui.SeasonalTheme
+import uk.co.siland.culvery.core.ui.test.TouchModeRule
 import uk.co.siland.culvery.core.ui.test.pixelAt
 import uk.co.siland.culvery.core.ui.test.assertClickablesHaveRoleAndLabel
 import uk.co.siland.culvery.display.Screen
@@ -62,7 +70,8 @@ import uk.co.siland.culvery.shell.ui.textLayout
 /** 8 §2.2, §4.1, §4.3: the sleep layer in the shell's stack, what a waking tap reaches, and what waits until it wakes. */
 @RunWith(AndroidJUnit4::class)
 class SleepLayersTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val touchMode = TouchModeRule()
+    @get:Rule(order = 1) val compose = createComposeRule()
     private val activity = FakeUserActivity()
     private val at = LocalDateTime.of(2026, 10, 19, 23, 41)
 
@@ -81,6 +90,15 @@ class SleepLayersTest {
     private var touches = 0
     private var alertPresses = 0
     private var keyPresses = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        var hides = 0
+
+        override fun show() = Unit
+
+        override fun hide() {
+            hides++
+        }
+    }
 
     /** The button, the alert's button and the PIN pad's key all sit on the screen's centre, so one spot reaches each. */
     private fun show(start: Screen, content: @Composable () -> Unit = {
@@ -93,27 +111,29 @@ class SleepLayersTest {
         compose.setContent {
             CulveryTheme(dark = dark, seasonal = seasonal, birthday = birthday) {
                 Box(Modifier.padding(top = insets, start = insets)) {
-                    ShellLayers(
-                        overlay = OverlayState(),
-                        toast = toast,
-                        onToastHidden = { id -> if (toast?.id == id) toast = null },
-                        pinShowing = pinShowing,
-                        pinPad = {
-                            if (pinShowing) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { HhButton("1", { keyPresses++ }, on = ButtonSurface.Surf) }
-                            }
-                        },
-                        activity = activity,
-                        onTouch = { touches++ },
-                        nowMillis = { compose.mainClock.currentTime },
-                        alert = alert,
-                        sleeping = screen != Screen.AWAKE,
-                        sleep = { SleepLayer(screen, { at }, { screen = Screen.AWAKE }, cameraRunning = running, glyphAt = glyphAt) },
-                        cameraMark = overlayCameraMark(
-                            running, sleeping = screen != Screen.AWAKE, complete = true, settingsOpen = settingsOpen,
-                            sheetShowing = false, pinShowing = pinShowing, alertShowing = alert != null,
-                        ),
-                    ) { content() }
+                    CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                        ShellLayers(
+                            overlay = OverlayState(),
+                            toast = toast,
+                            onToastHidden = { id -> if (toast?.id == id) toast = null },
+                            pinShowing = pinShowing,
+                            pinPad = {
+                                if (pinShowing) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { HhButton("1", { keyPresses++ }, on = ButtonSurface.Surf) }
+                                }
+                            },
+                            activity = activity,
+                            onTouch = { touches++ },
+                            nowMillis = { compose.mainClock.currentTime },
+                            alert = alert,
+                            sleeping = screen != Screen.AWAKE,
+                            sleep = { SleepLayer(screen, { at }, { screen = Screen.AWAKE }, cameraRunning = running, glyphAt = glyphAt) },
+                            cameraMark = overlayCameraMark(
+                                running, sleeping = screen != Screen.AWAKE, complete = true, settingsOpen = settingsOpen,
+                                sheetShowing = false, pinShowing = pinShowing, alertShowing = alert != null,
+                            ),
+                        ) { content() }
+                    }
                 }
             }
         }
@@ -426,6 +446,31 @@ class SleepLayersTest {
         settle()
         compose.onNodeWithContentDescription("The camera is on").assertDoesNotExist()
         compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    /** Fails if a focused field keeps its focus, or the keyboard is left up, once the screen goes dark or to the night clock. */
+    @Test
+    fun goingToSleepPutsTheKeyboardAway() {
+        val field = FocusRequester()
+        var focused = false
+        for (start in listOf(Screen.ASLEEP, Screen.NIGHT_CLOCK)) {
+            if (start == Screen.ASLEEP) {
+                show(Screen.AWAKE) { BasicTextField("Milk", {}, Modifier.focusRequester(field).onFocusChanged { focused = it.isFocused }) }
+            }
+            compose.runOnIdle { field.requestFocus() }
+            settle()
+            assertThat(focused).isTrue()
+            val before = keyboard.hides
+
+            screen = start
+            settle()
+
+            assertThat(focused).isFalse()
+            assertThat(keyboard.hides).isGreaterThan(before)
+            screen = Screen.AWAKE
+            settle()
+            exactly(WAKE_GRACE_MS)
+        }
     }
 
     /** Fails if the sleep layer sits below the alert (the waking tap would press it) or above the PIN pad. */

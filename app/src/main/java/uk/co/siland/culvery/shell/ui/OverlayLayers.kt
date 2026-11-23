@@ -29,6 +29,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,7 +64,8 @@ internal const val SHEET_CLOSING = "This closes in 20 seconds. Touch the screen 
  * pad goes to [onTouch] before anything handles it; one on the alert doesn't (5 §5.1). The session hears of it from
  * [UserActivity] a moment later.
  * While a sheet, the PIN pad or [alert] shows, what it covers is hidden from TalkBack; the toasts never are. While [sleeping], the
- * shell, the sheet and the alert are hidden too, and no toast is drawn: it waits for the screen to wake.
+ * shell, the sheet and the alert are hidden too, and no toast is drawn: it waits for the screen to wake. Going to sleep
+ * takes focus from any field and hides the keyboard, which would otherwise stay drawn over the dark screen or the clock.
  * [settingsExpiresAt] is the session's end while Settings is open; 20 seconds before it, or before an edited sheet outside
  * Settings closes, a spoken warning shows over everything. [overlaysCloseWhenIdle] is false while Settings or the wizard
  * shows: a sheet closing by itself would move TalkBack's focus, which counts as a touch and would stretch the session.
@@ -89,6 +92,14 @@ fun ShellLayers(
     val settingsClosingSoon = rememberClosingSoon(settingsExpiresAt, nowMillis)
     val sheetWarningEndsAt = rememberSheetClosingSoon(overlay, activity, closes = overlaysCloseWhenIdle, nowMillis)
     val clearance = remember { ToastClearance() }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(sleeping) {
+        if (sleeping) {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
     CompositionLocalProvider(LocalToastClearance provides clearance) {
         Box(Modifier.fillMaxSize().graphicsLayer {}) {
             Box(Modifier.fillMaxSize().countsTouches { touched() }) {
