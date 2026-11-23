@@ -1193,6 +1193,12 @@ The tablet ran the release from 9ca5850a. Everything was read over adb; nothing 
   - A recipe waiting or unreadable whose title is its link shows only the site ("example.com"); the warning mark has no words beside it in the list.
   - Changing the system font size while a recipe was open dropped back to the Shopping tab.
   - The emulator's `adb shell` could not write to the app's `recipes` folder (the file went in through the emulator's root mode). Whether `adb push` can on the tablet is not known until it is plugged in.
+- **Fixed the same day and tried again on the emulator (build bb91bf75):**
+  - The PIN pad for "Add recipes from this tablet" reads "Enter your PIN to add recipes." and the PIN that opened Settings covers it; still an Admin's action.
+  - Close on a recipe goes back to the Recipes list.
+  - A recipe that couldn't be read says "Couldn’t read" or "Can’t reach" after its mark in the list, and TalkBack reads it after the name. With a very long name the name is cut short, not the words.
+  - A keyboard left up (seen on the tablet: add an item on the Shopping tab and walk away) is put away, and its field loses focus, when the wall sleeps or goes to its night clock. It does not come back on waking.
+- **Still to rule on:** typing on the on-screen keyboard does not count as using the wall, so the wall can sleep, and now take the keyboard, under someone still typing; what they typed is kept.
 - **Cut from the spec, as planned:** no amounts on the shopping list; no adding up across recipes; no editing a recipe at the wall; nothing on the Home card; no inventory.
 - **Put back:** the font size (1.0); the test file removed. The sample list keeps nothing across a restart.
 
