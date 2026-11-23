@@ -34,18 +34,13 @@ const val RECIPE_READS_PER_HOUR = 10
 private const val TAG = "Recipes"
 private const val HOUR_MS = 60 * 60_000L
 
-/**
- * Takes in the recipes sent from a phone (24 §5.2): reads the Recipes list, reads the page of each task that holds only
- * a link, and writes its ingredients into the task's note unless the task changed meanwhile. No source or reader call
- * is made holding [ShoppingLock]; every write is made under it, and only while Shopping holds the connection the pass
- * began with. Nothing is logged but counts, the failure's name and the exception's class.
- */
+/** Takes in the recipes sent from a phone (24 §5.2); no source or reader call holds [ShoppingLock], and every write is under it. */
 @Singleton
 class RecipeIntake @Inject constructor(
     private val shopping: ShoppingStore,
     private val recipes: RecipeStore,
     private val sources: Set<@JvmSuppressWildcards RecipeSource>,
-    private val readers: Set<@JvmSuppressWildcards RecipePageReader>,
+    readers: Set<@JvmSuppressWildcards RecipePageReader>,
     private val lock: ShoppingLock,
     private val clock: WallClock,
 ) {
@@ -64,7 +59,7 @@ class RecipeIntake @Inject constructor(
 
     /** Whether the connected list has recipes beside it: a source for its provider is bound. */
     val hasSource: Flow<Boolean> = shopping.connection
-        .map { stored -> stored != null && sources.any { it.providerId == stored.connection.providerId } }
+        .map { stored -> stored != null && sources.forConnection(stored.connection) != null }
         .distinctUntilChanged()
 
     /** Reads the list, then takes in what is waiting. Throws only cancellation. */
@@ -76,7 +71,7 @@ class RecipeIntake @Inject constructor(
     private suspend fun pass(forced: String?) {
         val started = shopping.connectionNow() ?: return
         val connectionId = started.connection.id
-        val source = sources.firstOrNull { it.providerId == started.connection.providerId } ?: return
+        val source = sources.forConnection(started.connection) ?: return
         var using = started.connection
         try {
             if (forced != null && guarded(connectionId) { recipes.clearFailure(forced) } == null) return
@@ -105,63 +100,75 @@ class RecipeIntake @Inject constructor(
         }
 
     private suspend fun takeIn(connectionId: String, source: RecipeSource, conn: Connection, read: List<RecipeTask>, forced: String?) {
-        val tasks = read.toMutableList()
         val failures = recipes.failuresNow()
-        val added = mutableListOf<RecipeTask>()
+        val taken = Taken(read)
+        // Logged however the pass ends, a throw included.
         try {
             for ((at, task) in read.withIndex()) {
-                val note = parseNote(task.title, task.note)
-                val link = note.link
-                if (link == null || note.ingredients.isNotEmpty()) continue
-                if (task.id != forced) {
-                    // Not within(): a task dated ahead of the tablet's clock is still being typed.
-                    if (clock.nowMillis() - task.changedAt.toEpochMilli() < RECIPE_SETTLE_MS) continue
-                    if (clock.within(failures[task.id]?.atMillis, RECIPE_RETRY_MS)) continue
-                }
-                if (!mayRead()) return
-                val page = readPage(task.id, link)
-                if (!holds(connectionId)) return
-                val why = when (page) {
-                    is PageRead.Failed -> page.why
-                    is PageRead.Found -> {
-                        val chosen = page.recipes.firstOrNull { textKey(it.name) == textKey(task.title) } ?: page.recipes.first()
-                        val keys = cupboardKeys(tasks.filter { it.id != task.id }.map { parseNote(it.title, it.note) })
-                        val title = if (takesPageName(task.title, link)) chosen.name else task.title
-                        val text = writeNote(noteFrom(link, chosen, keys))
-                        // A note that reads back with no ingredients would be waiting again, so the page would be read and written every pass.
-                        if (parseNote(title, text).ingredients.isEmpty()) {
-                            PageFailure.NO_RECIPE
-                        } else {
-                            val written = source.writeRecipe(conn, task.id, title, text, readAt = task.changedAt)
-                            if (written == null) {
-                                Log.i(TAG, "write skipped, changed")
-                                continue
-                            }
-                            guarded(connectionId) { recipes.put(written) } ?: return
-                            tasks[at] = written
-                            added += written
-                            for (other in page.recipes) {
-                                if (other === chosen || tasks.any { textKey(it.title) == textKey(other.name) }) continue
-                                val otherText = writeNote(noteFrom(link, other, keys))
-                                if (parseNote(other.name, otherText).ingredients.isEmpty()) continue
-                                if (!holds(connectionId)) return
-                                val made = source.addRecipe(conn, other.name, otherText)
-                                guarded(connectionId) { recipes.put(made) } ?: return
-                                tasks += made
-                                added += made
-                            }
-                            null
-                        }
-                    }
-                }
-                if (why != null) {
-                    guarded(connectionId) { recipes.failed(task.id, why, task.changedAt.toEpochMilli(), clock.nowMillis()) } ?: return
-                    Log.w(TAG, "page failed (${why.name})")
-                }
+                val link = waitingLink(task, forced, failures) ?: continue
+                if (!mayRead() || !takeOne(connectionId, source, conn, taken, at, task, link)) return
             }
         } finally {
-            if (added.isNotEmpty()) Log.i(TAG, "taken in ${added.size}")
+            if (taken.count > 0) Log.i(TAG, "taken in ${taken.count}")
         }
+    }
+
+    /** [task]'s link if it waits to be read now: a link and no ingredients, settled, and not failed in the last day unless [forced]. */
+    private fun waitingLink(task: RecipeTask, forced: String?, failures: Map<String, RecipeFailure>): String? {
+        val note = parseNote(task.title, task.note)
+        val link = note.link ?: return null
+        if (note.ingredients.isNotEmpty()) return null
+        if (task.id == forced) return link
+        // A task dated ahead of the clock is still being typed.
+        if (clock.nowMillis() - task.changedAt.toEpochMilli() < RECIPE_SETTLE_MS) return null
+        return link.takeUnless { clock.within(failures[task.id]?.atMillis, RECIPE_RETRY_MS) }
+    }
+
+    /** Reads [task]'s page and writes what it found into the task, and the page's other recipes as new tasks; false to end the pass. */
+    private suspend fun takeOne(connectionId: String, source: RecipeSource, conn: Connection, taken: Taken, at: Int, task: RecipeTask, link: String): Boolean {
+        val page = readPage(task.id, link)
+        if (!holds(connectionId)) return false
+        val found = when (page) {
+            is PageRead.Failed -> return failed(connectionId, task, page.why)
+            is PageRead.Found -> page.recipes
+        }
+        val titleKey = textKey(task.title)
+        val chosen = found.firstOrNull { textKey(it.name) == titleKey } ?: found.first()
+        val keys = cupboardKeys(taken.tasks.filter { it.id != task.id }.map { parseNote(it.title, it.note) })
+        val title = if (takesPageName(task.title, link)) chosen.name else task.title
+        val text = writeNote(noteFrom(link, chosen, keys))
+        // A note that reads back with no ingredients would be waiting again, so the page would be read and written every pass.
+        if (parseNote(title, text).ingredients.isEmpty()) return failed(connectionId, task, PageFailure.NO_RECIPE)
+        val written = source.writeRecipe(conn, task.id, title, text, readAt = task.changedAt)
+        if (written == null) {
+            Log.i(TAG, "write skipped, changed")
+            return true
+        }
+        if (!keep(connectionId, taken, written, at)) return false
+        for (other in found) {
+            val otherKey = textKey(other.name)
+            if (other === chosen || taken.tasks.any { textKey(it.title) == otherKey }) continue
+            val otherText = writeNote(noteFrom(link, other, keys))
+            if (parseNote(other.name, otherText).ingredients.isEmpty()) continue
+            if (!holds(connectionId)) return false
+            if (!keep(connectionId, taken, source.addRecipe(conn, other.name, otherText))) return false
+        }
+        return true
+    }
+
+    /** Puts [task] in the copy and in [taken], in place at [at] or last; false when Shopping no longer holds the pass's connection. */
+    private suspend fun keep(connectionId: String, taken: Taken, task: RecipeTask, at: Int? = null): Boolean {
+        guarded(connectionId) { recipes.put(task) } ?: return false
+        if (at != null) taken.tasks[at] = task else taken.tasks += task
+        taken.count++
+        return true
+    }
+
+    /** Remembers why [task]'s page couldn't be read; false when Shopping no longer holds the pass's connection. */
+    private suspend fun failed(connectionId: String, task: RecipeTask, why: PageFailure): Boolean {
+        guarded(connectionId) { recipes.failed(task.id, why, task.changedAt.toEpochMilli(), clock.nowMillis()) } ?: return false
+        Log.w(TAG, "page failed (${why.name})")
+        return true
     }
 
     /** Asks each reader in turn for [link]'s recipes: the first found, else the last failure. */
@@ -188,17 +195,20 @@ class RecipeIntake @Inject constructor(
     }
 
     /** Whether Shopping still holds the pass's connection, checked before a call that writes where the recipes live. */
-    private suspend fun holds(connectionId: String) = shopping.connectionNow()?.connection?.id == connectionId
+    private suspend fun holds(connectionId: String) = shopping.connectionNow(connectionId) != null
 
     /** Runs [write] under the lock if Shopping still holds the pass's connection; null when it was stopped or reconnected, which cleared the copy (24 ruling 12). */
     private suspend fun <T : Any> guarded(connectionId: String, write: suspend (StoredShopping) -> T): T? = lock.withLock {
-        val stored = shopping.connectionNow()
-        if (stored?.connection?.id == connectionId) write(stored) else null
+        shopping.connectionNow(connectionId)?.let { write(it) }
     }
 }
 
-/** A title that is empty, the link, or the link's site was not typed by a person, so it takes the recipe's name. */
-private fun takesPageName(title: String, link: String): Boolean {
-    val typed = title.trim()
-    return typed.isEmpty() || linkIn(typed) == typed || typed.equals(siteOf(link), ignoreCase = true)
+/** The Recipes list as a pass has written it so far, and how many tasks it wrote or added. */
+private class Taken(read: List<RecipeTask>) {
+    val tasks = read.toMutableList()
+    var count = 0
 }
+
+/** A title that is empty, the link, or the link's site was not typed by a person, so it takes the recipe's name. */
+private fun takesPageName(title: String, link: String): Boolean =
+    isBlankOrLink(title) || title.trim().equals(siteOf(link), ignoreCase = true)

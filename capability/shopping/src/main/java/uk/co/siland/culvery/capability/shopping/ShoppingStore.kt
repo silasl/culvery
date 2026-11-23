@@ -40,7 +40,10 @@ class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
 
     suspend fun connectionNow(): StoredShopping? = dao.connectionNow()?.toStored()
 
-    /** Replaces any connection, healthy and not yet seeded. The old read (and the recipes' copy) goes, and so does any queue left over: off means an empty queue. */
+    /** The stored connection while it is still [connectionId]; null once it was stopped or reconnected. */
+    suspend fun connectionNow(connectionId: String): StoredShopping? = connectionNow()?.takeIf { it.connection.id == connectionId }
+
+    /** Replaces any connection, healthy and not yet seeded; the old read, the recipes' copy and any queue left over go. */
     suspend fun connect(connection: Connection) = db.withTransaction {
         dao.putConnection(
             ConnectionEntity(
@@ -62,7 +65,7 @@ class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
         check(count == 1) { "replaceConnection: no stored connection with that id" }
     }
 
-    /** Stops using the list: the connection, what was read and the queue go; what was learned stays. */
+    /** Stops using the list: the connection, what was read, the recipes' copy and the queue go; what was learned stays. */
     suspend fun stop() = db.withTransaction {
         dao.deleteConnection()
         clearReadAndQueue()

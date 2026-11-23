@@ -53,3 +53,7 @@ interface RecipeSource {
     /** Finds or makes the list again; the entries to add to the connection's config. */
     suspend fun remakeRecipes(conn: Connection): Map<String, String>
 }
+
+/** The bound source for [connection]'s provider; null when none is bound. */
+internal fun Iterable<RecipeSource>.forConnection(connection: Connection): RecipeSource? =
+    firstOrNull { it.providerId == connection.providerId }

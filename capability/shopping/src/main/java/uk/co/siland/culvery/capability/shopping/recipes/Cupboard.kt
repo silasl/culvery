@@ -21,15 +21,16 @@ fun cupboardKeys(notes: List<RecipeNote>): Set<String> =
     BUILT_IN_CUPBOARD + notes.flatMap { it.ingredients }.filter { it.teaches }.map { textKey(it.name) }
 
 fun isCupboard(name: String, keys: Set<String>): Boolean {
-    val words = textKey(name).split(' ')
-    return textKey(name) in keys || words.last() in keys || (words.size >= 2 && words.takeLast(2).joinToString(" ") in keys)
+    val key = textKey(name)
+    val words = key.split(' ')
+    return key in keys || words.last() in keys || (words.size >= 2 && words.takeLast(2).joinToString(" ") in keys)
 }
 
 fun noteFrom(link: String, recipe: PageRecipe, keys: Set<String>): RecipeNote {
     val ingredients = recipe.ingredients.map { read ->
         when (read.aside) {
-            Aside.OPTIONAL -> Ingredient(read.name, withNote(read.amount, "optional"), true)
-            Aside.TO_SERVE -> Ingredient(read.name, withNote(read.amount, "to serve"), true)
+            Aside.OPTIONAL -> Ingredient(read.name, withNote(read.amount, OPTIONAL_NOTE), true)
+            Aside.TO_SERVE -> Ingredient(read.name, withNote(read.amount, TO_SERVE_NOTE), true)
             Aside.BASIC -> Ingredient(read.name, read.amount, true)
             null -> Ingredient(read.name, read.amount, isCupboard(read.name, keys))
         }

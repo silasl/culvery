@@ -189,7 +189,7 @@ internal object LogHygiene {
      *
      * `why.name` is why a recipe page's fetch was refused (`FetchRefusal`) or its page couldn't be read (`PageFailure`), a fixed enum name, never the link or its host (24 §5.3).
      *
-     * `recipes.size` is how many recipes a read of the Recipes list found, and `added.size` how many tasks a pass wrote or added: counts, never a name or a link (`RecipeIntake`, 24 §7).
+     * `recipes.size` is how many recipes a read of the Recipes list found, and `taken.count` how many tasks a pass wrote or added: counts, never a name or a link (`RecipeIntake`, 24 §7).
      */
     val ALLOWED = setOf(
         "cap.id", "conn.id", "connection.id", "connection.providerId", "change.connectionId", "change.kind", "it.descriptor.id",
@@ -200,7 +200,7 @@ internal object LogHygiene {
         "collections.size", "failed.kind.name", "failuresPhrase(failedInARow)", "e.reasonWord()", "mark.elapsedNow().inWholeMilliseconds",
         "size.first", "size.second", "rates.first", "rates.last", "quietNames(off)",
         "dues.size", "open.size", "held.word", "failedStep", "why.name",
-        "recipes.size", "added.size",
+        "recipes.size", "taken.count",
     )
 
     private val CALL = Regex("""\bLog\.(w|e|i|wtf|println)\(""")

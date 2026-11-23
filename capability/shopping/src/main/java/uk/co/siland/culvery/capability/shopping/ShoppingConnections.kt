@@ -9,6 +9,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.RECIPES_ALREADY
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
+import uk.co.siland.culvery.capability.shopping.recipes.forConnection
 import uk.co.siland.culvery.capability.shopping.recipes.recipesAdded
 import uk.co.siland.culvery.core.access.AccessControl
 import uk.co.siland.culvery.core.access.mayManageConnections
@@ -89,72 +90,60 @@ class ShoppingConnections @Inject constructor(
         }
     }
 
-    /**
-     * Makes the Recipes list again (it was deleted where it lives) and clears the tablet's copy. The shopping list's own
-     * health and queue are left as they are. False if the PIN was refused or the list could not be made.
-     */
-    suspend fun remakeRecipes(): Boolean {
-        if (!mayConnect()) return false
-        val stored = store.connectionNow() ?: return false
-        val provider = providers.forConnection(stored.connection) ?: return false
-        val source = recipeSources.firstOrNull { it.providerId == stored.connection.providerId } ?: return false
-        return attempt({
+    /** Makes the Recipes list again and clears the tablet's copy, leaving the shopping list's health and queue; false if refused or failed. */
+    suspend fun remakeRecipes(): Boolean =
+        withRecipeSource(false, { e -> Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})") }) { stored, source ->
             val entries = source.remakeRecipes(stored.connection)
             lock.withLock {
                 // Merged into the connection as it stands, so a Shopping list remade meanwhile isn't put back (24 ruling 14).
-                val now = store.connectionNow()?.takeIf { it.connection.id == stored.connection.id } ?: return@withLock false
+                val now = store.connectionNow(stored.connection.id) ?: return@withLock false
                 store.replaceConnection(now.connection.copy(config = now.connection.config + entries))
                 recipes.saveRead(emptyList(), clock.nowMillis())
                 true
             }
-        }) { e ->
-            Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})")
-            toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
-            false
         }
-    }
 
     /** Whether the tablet's recipes folder holds a recipe to add. */
     suspend fun hasRecipeFiles(): Boolean = recipeFiles.any()
 
-    /**
-     * Adds a recipe for each file whose title isn't an open recipe's (24 §5.9). The files are read and the source called
-     * without the lock; each store write holds it. Null if the PIN was refused or the source failed, in which case what
-     * was added stays and the failure is shown instead of a count.
-     */
-    suspend fun addRecipeFiles(): Int? {
-        if (!mayConnect()) return null
-        val stored = store.connectionNow() ?: return null
-        val provider = providers.forConnection(stored.connection) ?: return null
-        val source = recipeSources.firstOrNull { it.providerId == stored.connection.providerId } ?: return null
-        val files = recipeFiles.read()
-        return attempt({
+    /** Adds a recipe for each file whose title isn't an open recipe's (24 §5.9); the count, or null if refused or failed, keeping what was added. */
+    suspend fun addRecipeFiles(): Int? =
+        withRecipeSource(null, { e -> Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})") }) { stored, source ->
+            val files = recipeFiles.read()
             val known = source.recipes(stored.connection).recipes.mapTo(HashSet()) { textKey(it.title) }
             var added = 0
             for ((title, note) in files) {
                 if (!known.add(textKey(title))) continue
                 val task = source.addRecipe(stored.connection, title, note)
                 added++
-                val stillConnected = lock.withLock {
-                    val now = store.connectionNow()?.takeIf { it.connection.id == stored.connection.id }
-                    if (now != null) recipes.put(task)
-                    now != null
-                }
+                val stillConnected = lock.withLock { store.connectionNow(stored.connection.id)?.also { recipes.put(task) } != null }
                 if (!stillConnected) break
             }
             toaster.show(if (added == 0) RECIPES_ALREADY else recipesAdded(added))
             added
-        }) { e ->
-            Log.w(TAG, "Couldn't add the recipe files (${e::class.simpleName})")
+        }
+
+    /** [block] with the connection and its recipe source, behind an Admin's PIN; else [orElse], after [logFailure] and a toast if it threw. */
+    private suspend inline fun <T> withRecipeSource(
+        orElse: T,
+        logFailure: (Exception) -> Unit,
+        block: (StoredShopping, RecipeSource) -> T,
+    ): T {
+        if (!mayConnect()) return orElse
+        val stored = store.connectionNow() ?: return orElse
+        val provider = providers.forConnection(stored.connection) ?: return orElse
+        val source = recipeSources.forConnection(stored.connection) ?: return orElse
+        return attempt({ block(stored, source) }) { e ->
+            logFailure(e)
             toaster.show(couldNotConnect(provider.descriptor.displayName, unreachable = e is UnreachableException), urgent = true)
-            null
+            orElse
         }
     }
 
     private suspend fun replace(connection: Connection) {
         val replaced = lock.withLock {
             // Stopped since the screens opened: nothing to put back.
-            val present = store.connectionNow()?.connection?.id == connection.id
+            val present = store.connectionNow(connection.id) != null
             if (present) {
                 store.replaceConnection(connection)
                 sync.connectionChanged()

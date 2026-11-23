@@ -21,6 +21,9 @@ import uk.co.siland.culvery.core.plugin.textKey
 /** The longest an item's text may be (10 §4.8). */
 const val ADD_MAX_CHARS = 100
 
+/** [text] as an item's name: trimmed and cut to [ADD_MAX_CHARS]. */
+internal fun cleanName(text: String): String = text.trim().take(ADD_MAX_CHARS).trimEnd()
+
 /** Adds past either rate are refused, so a stuck key or a bored child can't fill the list (10 §4.11). */
 const val ADDS_PER_SECOND = 3
 const val ADDS_PER_MINUTE = 60
@@ -93,37 +96,39 @@ class ShoppingActions @Inject constructor(
      */
     suspend fun add(text: String): AddResult = lock.withLock { addLocked(text) }
 
-    /**
-     * Queues the names of a recipe's chosen ingredients, none learned and none rate-limited. Names already open on the
-     * list or repeated are left out; if the rest won't fit in the queue, nothing is queued.
-     */
+    /** Queues a recipe's chosen names, none learned or rate-limited, less those open or repeated; nothing if the rest won't fit. */
     suspend fun addFromRecipe(names: List<String>): RecipeAdd = lock.withLock {
         val queue = store.queueNow()
         val rows = shown(store.itemsNow(), queue, undoable.value)
         val open = rows.filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) }
-        val fresh = names.map(::cleaned).filter { it.isNotEmpty() && open.add(textKey(it)) }
+        val fresh = names.map(::cleanName).map { it to textKey(it) }.filter { (name, key) -> name.isNotEmpty() && open.add(key) }
         if (queue.size + fresh.size > QUEUE_MAX) return@withLock RecipeAdd.Full
         if (fresh.isEmpty()) return@withLock RecipeAdd.Added(0)
+        val excluded = excludedByKey(queue)
         val now = clock.nowMillis()
         store.inTransaction {
-            fresh.asReversed().forEach { store.enqueue(QueuedKind.ADD, newShoppingKey(), null, it, now, excludeIds(queue, it)) }
+            fresh.asReversed().forEach { (name, key) -> store.enqueue(QueuedKind.ADD, newShoppingKey(), null, name, now, joinIds(excluded[key].orEmpty())) }
         }
         loop.wake()
         RecipeAdd.Added(fresh.size)
     }
 
-    private fun cleaned(text: String) = text.trim().take(ADD_MAX_CHARS).trimEnd()
-
-    /** The ids of items this add must never be matched to: those the house just ticked off (10 §4.6). */
-    private suspend fun excludeIds(queue: List<QueuedEntity>, cleaned: String): String? {
-        val key = textKey(cleaned)
-        val ticking = queue.filter { it.kind == QueuedKind.TICK.name && textKey(it.text) == key }.mapNotNull { it.itemId }
-        val undoing = undoable.value?.takeIf { textKey(it.text) == key }?.let { it.itemId ?: store.idOfSentAdd(it.clientKey) }
-        return joinIds((ticking + listOfNotNull(undoing)).toSet())
+    /** By key, the ids of items an add must never be matched to: those the house just ticked off (10 §4.6). */
+    private fun excludedByKey(queue: List<QueuedEntity>): Map<String, Set<String>> {
+        val ids = HashMap<String, MutableSet<String>>()
+        for (row in queue) {
+            val id = row.itemId
+            if (row.kind == QueuedKind.TICK.name && id != null) ids.getOrPut(textKey(row.text)) { LinkedHashSet() } += id
+        }
+        undoable.value?.let { undoing ->
+            val id = undoing.itemId ?: store.idOfSentAdd(undoing.clientKey)
+            if (id != null) ids.getOrPut(textKey(undoing.text)) { LinkedHashSet() } += id
+        }
+        return ids
     }
 
     private suspend fun addLocked(text: String): AddResult {
-        val cleaned = cleaned(text)
+        val cleaned = cleanName(text)
         if (cleaned.isEmpty()) return AddResult.Empty
         val key = textKey(cleaned)
         val queue = store.queueNow()
@@ -141,7 +146,7 @@ class ShoppingActions @Inject constructor(
         }
         if (queue.size >= QUEUE_MAX && store.connectionNow()?.health in UNFIXED_HEALTHS) return AddResult.Full
 
-        val exclude = excludeIds(queue, cleaned)
+        val exclude = joinIds(excludedByKey(queue)[key].orEmpty())
         store.inTransaction {
             store.enqueue(QueuedKind.ADD, newShoppingKey(), null, cleaned, now, exclude)
             learning.added(cleaned)
