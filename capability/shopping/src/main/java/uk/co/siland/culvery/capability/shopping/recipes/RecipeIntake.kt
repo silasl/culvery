@@ -243,7 +243,7 @@ class RecipeIntake @Inject constructor(
             Log.i(TAG, "write skipped, changed")
             return true
         }
-        if (!keep(connectionId, taken, written, at)) return false
+        if (!keep(connectionId, taken, written, link, chosen.guessed, at)) return false
         // Every task before any photo: a pass cancelled at a photo would otherwise leave the page's other recipes unadded.
         val photos = mutableListOf(written.id to chosen.photo)
         for (other in found) {
@@ -258,15 +258,18 @@ class RecipeIntake @Inject constructor(
             } catch (_: ShoppingRejectedException) {
                 continue
             }
-            if (!keep(connectionId, taken, added)) return false
+            if (!keep(connectionId, taken, added, link, other.guessed)) return false
             photos += added.id to other.photo
         }
         return photos.all { (id, address) -> keepPhoto(connectionId, taken, id, link, address) }
     }
 
-    /** Puts [task] in the copy and in [taken], in place at [at] or last; false when Shopping no longer holds the pass's connection. */
-    private suspend fun keep(connectionId: String, taken: Taken, task: RecipeTask, at: Int? = null): Boolean {
-        guarded(connectionId) { recipes.put(task) } ?: return false
+    /** Puts [task], written from [link]'s page, in the copy and in [taken], in place at [at] or last, marked not checked when [guessed]; false when Shopping no longer holds the pass's connection. */
+    private suspend fun keep(connectionId: String, taken: Taken, task: RecipeTask, link: String, guessed: Boolean, at: Int? = null): Boolean {
+        guarded(connectionId) {
+            recipes.put(task)
+            if (guessed) recipes.markUnchecked(task.id, link) else recipes.markChecked(task.id)
+        } ?: return false
         if (at != null) taken.tasks[at] = task else taken.tasks += task
         taken.count++
         return true

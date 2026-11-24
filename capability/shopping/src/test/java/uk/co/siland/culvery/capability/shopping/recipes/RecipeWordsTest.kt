@@ -27,10 +27,26 @@ class RecipeWordsTest {
 
     @Test
     fun recipeDetails() {
-        assertThat(recipeDetails("Serves 6", 9)).isEqualTo("Serves 6 · 9 to buy")
-        assertThat(recipeDetails(null, 9)).isEqualTo("9 to buy")
-        assertThat(recipeDetails("Serves 6", 0)).isEqualTo("Serves 6")
-        assertThat(recipeDetails(null, 0)).isNull()
-        assertThat(recipeDetails(null, 1)).isEqualTo("1 to buy")
+        assertThat(recipeDetails("Serves 6", 9, unchecked = false)).isEqualTo("Serves 6 · 9 to buy")
+        assertThat(recipeDetails(null, 9, unchecked = false)).isEqualTo("9 to buy")
+        assertThat(recipeDetails("Serves 6", 0, unchecked = false)).isEqualTo("Serves 6")
+        assertThat(recipeDetails(null, 0, unchecked = false)).isNull()
+        assertThat(recipeDetails(null, 1, unchecked = false)).isEqualTo("1 to buy")
+    }
+
+    @Test
+    fun notCheckedLeadsTheDetails() {
+        assertThat(recipeDetails("Serves 4", 15, unchecked = true)).isEqualTo("Not checked · Serves 4 · 15 to buy")
+        assertThat(recipeDetails(null, 15, unchecked = true)).isEqualTo("Not checked · 15 to buy")
+        assertThat(recipeDetails(null, 0, unchecked = true)).isEqualTo("Not checked")
+    }
+
+    @Test
+    fun notChecked() {
+        assertThat(NOT_CHECKED).isEqualTo("Not checked")
+        assertThat(notCheckedLine("Google Tasks"))
+            .isEqualTo("Read from the page’s text, so it may be wrong. Check it against the recipe; change it in Google Tasks if it’s wrong.")
+        assertThat(MARK_AS_CHECKED).isEqualTo("Mark as checked")
+        assertThat(MARKED_AS_CHECKED).isEqualTo("Marked as checked")
     }
 }

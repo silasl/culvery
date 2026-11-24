@@ -400,7 +400,7 @@ class ShellScreenshotTest {
             checks = checks,
             focus = ShoppingFocus(),
             connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), photoFiles, sync, lock, loop, learning, access, toaster, shoppingScope),
-            recipes = RecipesView(recipes, intake, view, photoFiles),
+            recipes = RecipesView(recipes, intake, view, photoFiles, lock),
             intake = intake,
             toaster = toaster,
             clock = HouseholdClock(MutableStateFlow(ZoneOffset.UTC), wall, shoppingScope, ticks = emptyFlow()),

@@ -42,14 +42,24 @@ class SampleRecipeReader(
 
 private const val MYSTERY_STEW = "https://example.com/mystery-stew"
 private const val CHICKEN_TRAYBAKE = "https://example.com/chicken-traybake"
+private const val TOMATO_GNOCCHI_BAKE = "https://example.com/tomato-gnocchi-bake"
 
 /** Where the sample traybake's page says its photo is; the debug build draws the picture itself. */
 const val SAMPLE_TRAYBAKE_PHOTO = "https://example.com/photos/chicken-traybake.jpg"
 
-/** The sample household's pages: the traybake is read for its photo alone, and the mystery stew is found but its one line doesn't read back, so it is unreadable and no other reader is asked. */
+/** The sample household's pages: the traybake is read for its photo alone, the mystery stew is found but its one line doesn't read back, so it is unreadable and no other reader is asked, and the gnocchi is read from its page's text, so it is not checked. */
 fun sampleHouseholdPages(): MutableMap<String, PageRead> = mutableMapOf(
     CHICKEN_TRAYBAKE to PageRead.Found(listOf(PageRecipe("Chicken traybake", null, listOf(ReadIngredient("Chicken thighs", "600g")), SAMPLE_TRAYBAKE_PHOTO, guessed = false))),
     MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null, guessed = false))),
+    TOMATO_GNOCCHI_BAKE to PageRead.Found(
+        listOf(
+            PageRecipe(
+                "Tomato gnocchi bake", null,
+                listOf(ReadIngredient("Cherry tomatoes", "500g"), ReadIngredient("Potato gnocchi", "500g"), ReadIngredient("Garlic", "4 cloves"), ReadIngredient("Mozzarella", "125g")),
+                null, guessed = true,
+            ),
+        ),
+    ),
 )
 
 private val CHILLI_BUY = listOf(
@@ -58,7 +68,7 @@ private val CHILLI_BUY = listOf(
 )
 private val CHILLI_CUPBOARD = listOf("Olive oil (2 tbsp)", "Smoked paprika (2 tsp)", "Ground cumin (1 tsp)", "Chilli flakes (1 tsp)", "Lime (optional)")
 
-/** Invented recipes for the debug build's sample household: a tidy one, one long enough to scroll, and a link the sample reader can't read. */
+/** Invented recipes for the debug build's sample household: a tidy one, one long enough to scroll, a link the sample reader can't read, and a link it reads from the page's text. */
 val SAMPLE_RECIPES: List<Pair<String, String>> = listOf(
     "Chicken traybake" to """
         $CHICKEN_TRAYBAKE
@@ -75,4 +85,5 @@ val SAMPLE_RECIPES: List<Pair<String, String>> = listOf(
     """.trimIndent(),
     "Sunday chilli" to "Serves 6\n\n" + CHILLI_BUY.joinToString("\n") + "\n\nCupboard:\n" + CHILLI_CUPBOARD.joinToString("\n"),
     MYSTERY_STEW to "",
+    TOMATO_GNOCCHI_BAKE to "",
 )

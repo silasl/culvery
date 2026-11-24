@@ -70,12 +70,15 @@ class RecipesScreenshotTest {
         }
     }
 
-    private fun card(id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null, photo: String? = null) =
-        RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File))
+    private fun card(
+        id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
+        photo: String? = null, unchecked: Boolean = false,
+    ) = RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File), unchecked)
 
     private val cards = listOf(
         card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green"),
         card("r2", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com"),
+        card("r10", "Tomato gnocchi bake", serves = "Serves 4", toBuy = 4, site = "example.com", photo = "orange", unchecked = true),
         card("r3", "Cheese on toast", toBuy = 3),
         card("r4", "example.com", RecipeStatus.READING),
         card("r5", "Fish pie", RecipeStatus.UNREADABLE, site = "example.com", photo = "orange"),
@@ -99,6 +102,7 @@ class RecipesScreenshotTest {
             line("Olive oil", "2 tbsp"), line("Garlic cloves", "2"), line("Tomato purée", "3 tbsp"),
             line("Beef stock cube", ""), line("Red wine", "250ml, optional"),
         ),
+        unchecked = false,
     )
 
     private val seventeen = RecipeDetail(
@@ -112,6 +116,7 @@ class RecipesScreenshotTest {
             "Plain flour" to "2 tbsp", "Olive oil" to "3 tbsp", "Tomato purée" to "2 tbsp", "Worcestershire sauce" to "1 tbsp",
             "Bay leaves" to "2", "Beef stock cubes" to "2", "Black pepper" to "",
         ).map { (n, a) -> line(n, a) },
+        unchecked = false,
     )
 
     private val onList = chilli.copy(
@@ -121,11 +126,18 @@ class RecipesScreenshotTest {
 
     private fun recipe(name: String, dark: Boolean, detail: RecipeDetail, chosen: Set<String> = detail.toBuy.map { textKey(it.name) }.toSet(), fontScale: Float = 1f) =
         snap(name, dark, fontScale) {
-            RecipeScreen(detail, SERVICE, chosen, onFlip = {}, adding = false, onAdd = {}, onTryAgain = {}, onClose = {})
+            RecipeScreen(detail, SERVICE, chosen, onFlip = {}, adding = false, onAdd = {}, onTryAgain = {}, onMarkChecked = {}, onClose = {})
         }
 
-    private val unreadable = RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList())
-    private val noIngredients = RecipeDetail("r7", "Cheese on toast", null, null, RecipeStatus.EMPTY, emptyList(), emptyList())
+    private val unreadable = RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList(), unchecked = false)
+    private val noIngredients = RecipeDetail("r7", "Cheese on toast", null, null, RecipeStatus.EMPTY, emptyList(), emptyList(), unchecked = false)
+
+    private val gnocchi = RecipeDetail(
+        "r10", "Tomato gnocchi bake", "Serves 4", "example.com", RecipeStatus.READY,
+        toBuy = listOf(line("Cherry tomatoes", "500g"), line("Potato gnocchi", "500g"), line("Chicken stock", "½ cup")),
+        cupboard = listOf(line("Garlic", "4 cloves")),
+        unchecked = true,
+    )
 
     @Test fun addCardRecipesDark() = addCard(true)
     @Test fun addCardRecipesLight() = addCard(false)
@@ -151,5 +163,7 @@ class RecipesScreenshotTest {
     @Test fun recipeUnreadableLight() = recipe("recipe_unreadable", false, unreadable)
     @Test fun recipeNoIngredientsDark() = recipe("recipe_no_ingredients", true, noIngredients)
     @Test fun recipeNoIngredientsLight() = recipe("recipe_no_ingredients", false, noIngredients)
+    @Test fun recipeNotCheckedDark() = recipe("recipe_not_checked", true, gnocchi)
+    @Test fun recipeNotCheckedLight() = recipe("recipe_not_checked", false, gnocchi)
     @Test fun recipe17LinesFont13Dark() = recipe("recipe_17_lines_font13", true, seventeen, fontScale = 1.3f)
 }

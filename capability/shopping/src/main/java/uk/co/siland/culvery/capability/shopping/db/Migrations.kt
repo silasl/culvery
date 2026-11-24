@@ -30,5 +30,12 @@ val SHOPPING_MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** v4 (Plan 24b §10.3): the recipes read from a page's text and not yet checked. The SQL must match schemas/…/4.json exactly. */
+val SHOPPING_MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `recipe_unchecked` (`id` TEXT NOT NULL, `link` TEXT NOT NULL, PRIMARY KEY(`id`))")
+    }
+}
+
 /** Every migration, oldest first: the database builder and the tests add these. */
-val ALL_MIGRATIONS = arrayOf(SHOPPING_MIGRATION_1_2, SHOPPING_MIGRATION_2_3)
+val ALL_MIGRATIONS = arrayOf(SHOPPING_MIGRATION_1_2, SHOPPING_MIGRATION_2_3, SHOPPING_MIGRATION_3_4)

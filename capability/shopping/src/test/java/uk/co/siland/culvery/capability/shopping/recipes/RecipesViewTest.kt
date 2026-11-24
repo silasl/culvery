@@ -32,7 +32,7 @@ class RecipesViewTest : ShoppingTestBase() {
         rig.connect()
         val actions = rig.actions()
         val shopping = ShoppingView(rig.store, actions, setOf(rig.provider), backgroundScope)
-        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles), actions)
+        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles, rig.lock), actions)
     }
 
     private suspend fun ShoppingRig.onTheList(vararg texts: String) =
@@ -123,6 +123,7 @@ class RecipesViewTest : ShoppingTestBase() {
             "r1", "Bean stew", null, null, RecipeStatus.READY,
             toBuy = listOf(line("Butter beans"), line("Leeks", onList = true), line("Crème fraîche")),
             cupboard = listOf(line("Olive oil"), line("Salt")),
+            unchecked = false,
         )
 
         val ticked = detail.ticked(setOf("salt", "leeks", "butter beans", "thyme"))
@@ -177,6 +178,42 @@ class RecipesViewTest : ShoppingTestBase() {
         w.rig.recipes.putPhoto("r1", "https://www.example.com/old-link", kept = true, atMillis = 5)
 
         assertThat(w.view.state.first { it.rows.size == 1 }.rows.single().photo).isNull()
+    }
+
+    @Test
+    fun aRecipeIsNotCheckedOnlyForTheLinkItWasReadFrom() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(
+            listOf(
+                task("r1", "Bean stew", "$link\nButter beans (2 tins)"),
+                task("r2", "Lentil soup", "$link-2\nLentils (1 bag)"),
+                task("r3", "Fish pie", "Cod (2)"),
+            ),
+        )
+        w.rig.recipes.markUnchecked("r1", link)
+        w.rig.recipes.markUnchecked("r2", "https://www.example.com/old-link")
+        w.rig.recipes.markUnchecked("r3", link)
+
+        val rows = w.view.state.first { it.rows.size == 3 && it.rows[0].unchecked }.rows
+
+        assertThat(rows.map { it.unchecked }).containsExactly(true, false, false).inOrder()
+        assertThat(w.view.detail("r1").first()!!.unchecked).isTrue()
+        assertThat(w.view.detail("r2").first()!!.unchecked).isFalse()
+        assertThat(rows.toString()).doesNotContain("unchecked")
+    }
+
+    @Test
+    fun markCheckedClearsTheMark() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)")))
+        w.rig.recipes.markUnchecked("r1", link)
+        w.view.detail("r1").first { it?.unchecked == true }
+
+        w.view.markChecked("r1")
+
+        assertThat(w.view.detail("r1").first()!!.unchecked).isFalse()
+        assertThat(w.view.state.first().rows.single().unchecked).isFalse()
+        assertThat(w.rig.recipes.unchecked.first()).isEmpty()
     }
 
     @Test

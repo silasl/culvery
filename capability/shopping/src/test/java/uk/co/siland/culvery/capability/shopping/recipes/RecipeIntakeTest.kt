@@ -1062,4 +1062,99 @@ class RecipeIntakeTest : ShoppingTestBase() {
         val logged = ShadowLog.getLogs().map { it.msg.orEmpty().lowercase() }
         assertThat(logged.filter { line -> listOf("saffron", "secret", "stew", ".jpg").any { it in line } }).isEmpty()
     }
+
+    private fun guessed(recipe: PageRecipe) = recipe.copy(guessed = true)
+
+    @Test
+    fun aGuessedPageMarksItsRecipesNotChecked() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(guessed(beanStew), guessed(recipe("Flatbread", "Strong flour" to "500g")))
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        val added = rig.onPhone().single { it.title == "Flatbread" }
+        assertThat(rig.recipes.unchecked.first()).containsExactly(task.id, LINK, added.id, LINK)
+    }
+
+    @Test
+    fun aDataPageMarksNothing() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew, recipe("Flatbread", "Strong flour" to "500g"))
+        rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone()).hasSize(2)
+        assertThat(rig.recipes.unchecked.first()).isEmpty()
+    }
+
+    @Test
+    fun aRecipeReadAgainFromItsDataLosesItsMark() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(guessed(beanStew))
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        assertThat(rig.recipes.unchecked.first().keys).containsExactly(task.id)
+
+        rig.reader.pages[LINK] = found(beanStew)
+        rig.provider.editRecipeOnAPhone(task.id, LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.onPhone().single().note).isEqualTo(beanStewNote)
+        assertThat(rig.recipes.unchecked.first()).isEmpty()
+    }
+
+    @Test
+    fun aMarkAfterShoppingStoppedIsNotKept() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(guessed(beanStew))
+        rig.provider.recipeFromAPhone("", LINK)
+        // Holds the lock from the page read until the note is written, then stops Shopping, as Settings would.
+        rig.reader.onRead = {
+            backgroundScope.launch {
+                rig.lock.withLock {
+                    while (rig.provider.calls.none { it.startsWith("write") }) yield()
+                    rig.store.stop()
+                }
+            }
+        }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.provider.calls.filter { it.startsWith("write") }).hasSize(1)
+        assertThat(rig.recipes.unchecked.first()).isEmpty()
+    }
+
+    @Test
+    fun aPhotoOnlyReadMarksNothing() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(guessed(beanStewWithPhoto))
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isTrue()
+        assertThat(rig.recipes.unchecked.first()).isEmpty()
+    }
+
+    @Test
+    fun theSampleHouseholdsGnocchiIsNotChecked() = runTest {
+        val rig = connected()
+        val intake = RecipeIntake(rig.store, rig.recipes, rig.photoFiles, setOf(rig.provider), setOf(SampleRecipeReader(sampleHouseholdPages())), rig.lock, rig.clock)
+        SAMPLE_RECIPES.forEach { (title, note) -> rig.provider.recipeFromAPhone(title, note) }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        intake.check()
+
+        val gnocchi = rig.onPhone().single { it.title == "Tomato gnocchi bake" }
+        assertThat(rig.recipes.unchecked.first()).containsExactly(gnocchi.id, "https://example.com/tomato-gnocchi-bake")
+    }
 }

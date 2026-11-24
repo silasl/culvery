@@ -11,6 +11,7 @@ import uk.co.siland.culvery.capability.shopping.db.RecipeEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipeFailureEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipePhotoEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipeStateEntity
+import uk.co.siland.culvery.capability.shopping.db.RecipeUncheckedEntity
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 
 /** A recipe's page that could not be read, and the task's change it was tried at. */
@@ -33,7 +34,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 
     suspend fun recipesNow(): List<RecipeTask> = dao.recipesNow().map { it.toTask() }
 
-    /** Replaces the copy only when it differs (as `ShoppingStore.saveRead`), clears listGone, and drops failures whose task is gone or has changed. */
+    /** Replaces the copy only when it differs (as `ShoppingStore.saveRead`), clears listGone, drops failures whose task is gone or has changed, and the photos and marks of tasks gone. */
     suspend fun saveRead(recipes: List<RecipeTask>) = db.withTransaction {
         if (recipesNow() != recipes) {
             dao.deleteRecipes()
@@ -46,6 +47,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
             if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
         }
         dao.deletePhotosOfGoneRecipes()
+        dao.deleteUncheckedOfGoneRecipes()
         if (dao.stateNow()?.listGone == true) dao.putState(RecipeStateEntity(listGone = false))
     }
 
@@ -71,6 +73,13 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
     suspend fun photosNow(): Map<String, RecipePhoto> = dao.photosNow().toPhotos()
 
     suspend fun putPhoto(id: String, link: String, kept: Boolean, atMillis: Long) = dao.putPhoto(RecipePhotoEntity(id, link, kept, atMillis))
+
+    /** The recipes read from a page's text and not yet checked, by id, with the link each was read from. */
+    val unchecked: Flow<Map<String, String>> = dao.unchecked().map { rows -> rows.associate { it.id to it.link } }
+
+    suspend fun markUnchecked(id: String, link: String) = dao.putUnchecked(RecipeUncheckedEntity(id, link))
+
+    suspend fun markChecked(id: String) = dao.deleteUnchecked(id)
 
     val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }.distinctUntilChanged()
 

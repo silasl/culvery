@@ -16,8 +16,16 @@ const val MAKE_RECIPES_LIST = "Make a new Recipes list"
 const val READING = "Reading…"
 const val COULDNT_READ = "Couldn’t read"
 const val CANT_REACH = "Can’t reach"
-/** A card's details line: the note's Serves line and how many lines are to buy; null when neither. */
-fun recipeDetails(serves: String?, toBuy: Int): String? = listOfNotNull(serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
+const val NOT_CHECKED = "Not checked"
+
+/** A card's details line: Not checked when [unchecked], the note's Serves line and how many lines are to buy; null when none. */
+fun recipeDetails(serves: String?, toBuy: Int, unchecked: Boolean): String? =
+    listOfNotNull(NOT_CHECKED.takeIf { unchecked }, serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
+
+fun notCheckedLine(service: String) = "Read from the page’s text, so it may be wrong. Check it against the recipe; change it in $service if it’s wrong."
+
+const val MARK_AS_CHECKED = "Mark as checked"
+const val MARKED_AS_CHECKED = "Marked as checked"
 
 const val TO_BUY = "To buy"
 const val TO_BUY_HINT = "tap to leave one off"

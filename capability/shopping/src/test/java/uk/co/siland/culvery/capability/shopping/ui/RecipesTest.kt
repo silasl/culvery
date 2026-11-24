@@ -353,8 +353,67 @@ class RecipesTest {
         assertThat(exists("recipes_make_list")).isFalse()
     }
 
-    private fun card(id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null, photo: File? = null) =
-        RecipeRow(id, title, status, serves, toBuy, site, photo)
+    @Test
+    fun anUncheckedRecipesScreenSaysSoUntilMarkedAsChecked() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        runBlocking { rig.recipes.markUnchecked(rig.recipes.recipesNow().single().id, "https://example.com/chilli") }
+        show(rig)
+        openRecipe()
+        waitForTag("recipe_not_checked")
+        compose.onNodeWithTag("recipe_not_checked")
+            .assertTextEquals("Read from the page’s text, so it may be wrong. Check it against the recipe; change it in $SERVICE if it’s wrong.")
+        compose.onNodeWithTag("recipe_mark_checked").assertTextEquals("Mark as checked")
+        compose.assertClickablesHaveRoleAndLabel()
+
+        compose.onNodeWithTag("recipe_mark_checked").performClick()
+
+        compose.waitFor { !exists("recipe_not_checked") }
+        assertThat(exists("recipe_mark_checked")).isFalse()
+        compose.waitFor { rig.toasts.messages.isNotEmpty() }
+        assertThat(rig.toasts.messages).containsExactly("Marked as checked")
+        assertThat(runBlocking { rig.recipes.unchecked.first() }).isEmpty()
+        compose.onNodeWithTag("recipe_screen").assertExists()
+    }
+
+    @Test
+    fun aCheckedRecipesScreenHasNoNotCheckedLine() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        show(rig)
+        openRecipe()
+
+        assertThat(exists("recipe_not_checked")).isFalse()
+        assertThat(exists("recipe_mark_checked")).isFalse()
+    }
+
+    @Test
+    fun anUncheckedCardReadsNameThenNotChecked() {
+        var mute = Color.Unspecified
+        val rows = listOf(
+            card("r1", "Tomato gnocchi bake", serves = "Serves 4", toBuy = 4, site = "example.com", unchecked = true),
+            card("r2", "Toast", RecipeStatus.EMPTY, unchecked = true),
+            card("r3", "Fish pie", RecipeStatus.UNREADABLE, unchecked = true),
+        )
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                mute = Culvery.colors.mute
+                Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, {}, {}, {}) }
+            }
+        }
+
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Tomato gnocchi bake", "Not checked · Serves 4 · 4 to buy")
+        compose.onNodeWithTag("recipe_row_1").assertTextEquals("Toast", "Not checked")
+        compose.onNodeWithTag("recipe_row_2").assertTextEquals("Fish pie", "Couldn’t read")
+        val input = textLayout(compose.onNode(hasText("Not checked · Serves 4 · 4 to buy"), useUnmergedTree = true)).layoutInput
+        assertThat(input.style.color).isEqualTo(mute)
+        assertThat(input.maxLines).isEqualTo(1)
+    }
+
+    private fun card(
+        id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
+        photo: File? = null, unchecked: Boolean = false,
+    ) = RecipeRow(id, title, status, serves, toBuy, site, photo, unchecked)
 
     private fun showList(rows: List<RecipeRow>, onOpen: (RecipeRow) -> Unit = {}, source: RecipePhotoSource = RecipePhotoSource { null }) {
         compose.setContent {

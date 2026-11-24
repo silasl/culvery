@@ -144,8 +144,12 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                     val words = if (row.status == RecipeStatus.UNREADABLE) COULDNT_READ else CANT_REACH
                     Text(words, style = HhType.secondary, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
                 }
-                RecipeStatus.READY, RecipeStatus.EMPTY ->
-                    recipeDetails(row.serves, row.toBuy)?.let { Text(it, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                RecipeStatus.READY, RecipeStatus.EMPTY -> recipeDetails(row.serves, row.toBuy, row.unchecked)?.let { details ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (row.unchecked) HhIcon(Icons.HELP, size = ShoppingDimens.warning, tint = c.mute, modifier = Modifier.padding(end = 4.dp))
+                        Text(details, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             // The site is for the eye; TalkBack reads the name and the details.
             row.site?.let {

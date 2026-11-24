@@ -173,6 +173,41 @@ class RecipeStoreTest {
         assertThat(kept.copy(kept = false).keptFor("https://example.com/a")).isFalse()
     }
 
+    @Test
+    fun aRecipeIsMarkedNotCheckedForItsLinkThenChecked() = runTest {
+        store.markUnchecked("a", "https://example.test/a")
+        store.markUnchecked("b", "https://example.test/b")
+        store.markUnchecked("a", "https://example.test/a2")
+        assertThat(store.unchecked.first()).containsExactly("a", "https://example.test/a2", "b", "https://example.test/b")
+
+        store.markChecked("a")
+        store.markChecked("z")
+
+        assertThat(store.unchecked.first()).containsExactly("b", "https://example.test/b")
+    }
+
+    @Test
+    fun saveReadDropsTheMarkOfARecipeGone() = runTest {
+        store.saveRead(listOf(task("a"), task("b")))
+        store.markUnchecked("a", "l")
+        store.markUnchecked("b", "l")
+        store.saveRead(listOf(task("b")))
+        assertThat(store.unchecked.first().keys).containsExactly("b")
+    }
+
+    @Test
+    fun stopAndReconnectDeleteTheMarks() = runTest {
+        shopping.connect(Connection("c1", "shopping.sample", "list", emptyMap()))
+        store.markUnchecked("a", "l")
+        shopping.stop()
+        assertThat(store.unchecked.first()).isEmpty()
+
+        shopping.connect(Connection("c1", "shopping.sample", "list", emptyMap()))
+        store.markUnchecked("a", "l")
+        shopping.connect(Connection("c2", "shopping.sample", "list", emptyMap()))
+        assertThat(store.unchecked.first()).isEmpty()
+    }
+
     private suspend fun fill() {
         store.saveRead(listOf(task("a")))
         store.failed("a", PageFailure.CANT_REACH, 1_000, 11)

@@ -34,6 +34,8 @@ import uk.co.siland.culvery.capability.shopping.recipes.ALREADY_ON_LIST
 import uk.co.siland.culvery.capability.shopping.recipes.CLOSE
 import uk.co.siland.culvery.capability.shopping.recipes.CUPBOARD
 import uk.co.siland.culvery.capability.shopping.recipes.CUPBOARD_HINT
+import uk.co.siland.culvery.capability.shopping.recipes.MARKED_AS_CHECKED
+import uk.co.siland.culvery.capability.shopping.recipes.MARK_AS_CHECKED
 import uk.co.siland.culvery.capability.shopping.recipes.ON_THE_LIST
 import uk.co.siland.culvery.capability.shopping.recipes.READING
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeDetail
@@ -50,14 +52,17 @@ import uk.co.siland.culvery.capability.shopping.recipes.cantReachSite
 import uk.co.siland.culvery.capability.shopping.recipes.couldntRead
 import uk.co.siland.culvery.capability.shopping.recipes.listFull
 import uk.co.siland.culvery.capability.shopping.recipes.noIngredients
+import uk.co.siland.culvery.capability.shopping.recipes.notCheckedLine
 import uk.co.siland.culvery.capability.shopping.recipes.ticked
 import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.ui.ButtonSize
 import uk.co.siland.culvery.core.ui.ButtonSurface
 import uk.co.siland.culvery.core.ui.ButtonTone
+import uk.co.siland.culvery.core.ui.ControlTokens
 import uk.co.siland.culvery.core.ui.Culvery
 import uk.co.siland.culvery.core.ui.HhBottomFade
 import uk.co.siland.culvery.core.ui.HhButton
+import uk.co.siland.culvery.core.ui.HhIcon
 import uk.co.siland.culvery.core.ui.HhMessageLine
 import uk.co.siland.culvery.core.ui.HhPageHeader
 import uk.co.siland.culvery.core.ui.HhStatusLine
@@ -75,6 +80,7 @@ internal fun RecipeScreen(
     adding: Boolean,
     onAdd: () -> Unit,
     onTryAgain: () -> Unit,
+    onMarkChecked: () -> Unit,
     onClose: () -> Unit,
 ) {
     val c = Culvery.colors
@@ -92,6 +98,7 @@ internal fun RecipeScreen(
                 }
             },
         )
+        if (detail.unchecked && (detail.status == RecipeStatus.READY || detail.status == RecipeStatus.EMPTY)) NotChecked(service, onMarkChecked)
         if (detail.status == RecipeStatus.READY) {
             val ticked = remember(detail, chosen) { detail.ticked(chosen).mapTo(HashSet()) { it.key } }
             Ingredients(detail, ticked, onFlip, Modifier.weight(1f))
@@ -105,6 +112,26 @@ internal fun RecipeScreen(
         } else {
             Problem(detail, service, onTryAgain)
         }
+    }
+}
+
+@Composable
+private fun NotChecked(service: String, onMarkChecked: () -> Unit) {
+    val c = Culvery.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.addGap),
+        modifier = Modifier.fillMaxWidth().padding(bottom = ShoppingDimens.cardGap),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ControlTokens.statusGap),
+            modifier = Modifier.weight(1f).testTag("recipe_not_checked").semantics(mergeDescendants = true) {},
+        ) {
+            HhIcon(Icons.HELP, size = ControlTokens.statusIcon, tint = c.mute)
+            Text(notCheckedLine(service), style = HhType.body, color = c.mute)
+        }
+        HhButton(MARK_AS_CHECKED, onMarkChecked, Modifier.testTag("recipe_mark_checked"), on = ButtonSurface.Bg)
     }
 }
 
@@ -216,6 +243,12 @@ internal fun RecipeScreenHost(
             }
         },
         onTryAgain = { scope.launch { intake.tryAgain(id) } },
+        onMarkChecked = {
+            scope.launch {
+                recipes.markChecked(id)
+                toaster.show(MARKED_AS_CHECKED)
+            }
+        },
         onClose = onClose,
     )
 }

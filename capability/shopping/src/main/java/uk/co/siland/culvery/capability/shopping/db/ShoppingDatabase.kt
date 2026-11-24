@@ -107,6 +107,15 @@ data class RecipePhotoEntity(
     override fun toString() = "RecipePhotoEntity(id=$id, kept=$kept, atMillis=$atMillis)"
 }
 
+/** A recipe read from its page's text and not yet checked by someone; [link] is the recipe's link it was read from. */
+@Entity(tableName = "recipe_unchecked")
+data class RecipeUncheckedEntity(
+    @PrimaryKey val id: String,
+    val link: String,
+) {
+    override fun toString() = "RecipeUncheckedEntity(id=$id)"
+}
+
 /** How the Recipes list stands; [slot] is always 0. */
 @Entity(tableName = "recipe_state")
 data class RecipeStateEntity(
@@ -167,6 +176,21 @@ interface RecipeDao {
 
     @Query("DELETE FROM recipe_photo WHERE id NOT IN (SELECT id FROM recipe)")
     suspend fun deletePhotosOfGoneRecipes()
+
+    @Query("SELECT * FROM recipe_unchecked")
+    fun unchecked(): Flow<List<RecipeUncheckedEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putUnchecked(row: RecipeUncheckedEntity)
+
+    @Query("DELETE FROM recipe_unchecked WHERE id = :id")
+    suspend fun deleteUnchecked(id: String)
+
+    @Query("DELETE FROM recipe_unchecked")
+    suspend fun deleteAllUnchecked()
+
+    @Query("DELETE FROM recipe_unchecked WHERE id NOT IN (SELECT id FROM recipe)")
+    suspend fun deleteUncheckedOfGoneRecipes()
 
     @Query("SELECT * FROM recipe_state WHERE slot = 0")
     fun state(): Flow<RecipeStateEntity?>
@@ -304,13 +328,13 @@ interface ShoppingDao {
     suspend fun upsertSeen(row: SeenEntity)
 }
 
-/** v2 adds the recipe tables and v3 the photo table, by the hand-written [SHOPPING_MIGRATION_1_2] and [SHOPPING_MIGRATION_2_3], as the calendar's migrations are. */
+/** v2 adds the recipe tables, v3 the photo table and v4 the not-checked table, by the hand-written migrations in Migrations.kt, as the calendar's migrations are. */
 @Database(
     entities = [
         ConnectionEntity::class, ItemEntity::class, QueuedEntity::class, LearnedEntity::class, SeenEntity::class,
-        RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class, RecipePhotoEntity::class,
+        RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class, RecipePhotoEntity::class, RecipeUncheckedEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class ShoppingDatabase : RoomDatabase() {
