@@ -293,6 +293,17 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
     }
 
     @Test
+    fun stopDeletesTheKeptPhotos() = runTest {
+        val c = connections()
+        c.rig.connect()
+        c.photoFiles.write("r1", byteArrayOf(1))
+
+        assertThat(c.connections.stop()).isTrue()
+
+        assertThat(c.photoFiles.file("r1").exists()).isFalse()
+    }
+
+    @Test
     fun stoppingForgettingAndClearingAskForAnAdminPin() = runTest {
         val c = connections(access = FakeAccess(admin = false))
         c.rig.connect()

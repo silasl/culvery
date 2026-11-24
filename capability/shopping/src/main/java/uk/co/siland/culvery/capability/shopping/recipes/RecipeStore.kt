@@ -9,11 +9,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import uk.co.siland.culvery.capability.shopping.db.RecipeEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipeFailureEntity
+import uk.co.siland.culvery.capability.shopping.db.RecipePhotoEntity
 import uk.co.siland.culvery.capability.shopping.db.RecipeStateEntity
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 
 /** A recipe's page that could not be read, and the task's change it was tried at. */
 data class RecipeFailure(val why: PageFailure, val atMillis: Long, val changedAtMillis: Long)
+
+/** The photo tried for a recipe's [link], whether a file was [kept], and when. */
+data class RecipePhoto(val link: String, val kept: Boolean, val atMillis: Long) {
+    override fun toString() = "RecipePhoto(kept=$kept, atMillis=$atMillis)"
+}
 
 /** The tablet's copy of the Recipes list, in shopping.db. As with `ShoppingStore`, its callers hold `ShoppingLock`. */
 @Singleton
@@ -36,6 +42,9 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
         for (failure in dao.failuresNow()) {
             if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
         }
+        for (photo in dao.photosNow()) {
+            if (photo.id !in changedAt) dao.deletePhoto(photo.id)
+        }
         if (dao.stateNow()?.listGone == true) dao.putState(RecipeStateEntity(listGone = false))
     }
 
@@ -56,6 +65,12 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 
     suspend fun clearFailure(id: String) = dao.deleteFailure(id)
 
+    val photos: Flow<Map<String, RecipePhoto>> = dao.photos().map { rows -> rows.toPhotos() }
+
+    suspend fun photosNow(): Map<String, RecipePhoto> = dao.photosNow().toPhotos()
+
+    suspend fun putPhoto(id: String, link: String, kept: Boolean, atMillis: Long) = dao.putPhoto(RecipePhotoEntity(id, link, kept, atMillis))
+
     val listGone: Flow<Boolean> = dao.state().map { it?.listGone ?: false }.distinctUntilChanged()
 
     /** Marks the Recipes list gone; true if it wasn't already. */
@@ -67,6 +82,8 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
 }
 
 private fun RecipeEntity.toTask() = RecipeTask(id, title, note, Instant.ofEpochMilli(changedAtMillis))
+
+private fun List<RecipePhotoEntity>.toPhotos() = associate { it.id to RecipePhoto(it.link, it.kept, it.atMillis) }
 
 private fun List<RecipeFailureEntity>.toFailures() =
     associate { it.id to RecipeFailure(PageFailure.valueOf(it.why), it.atMillis, it.changedAtMillis) }

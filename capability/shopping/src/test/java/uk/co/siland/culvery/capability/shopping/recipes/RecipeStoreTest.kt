@@ -125,6 +125,45 @@ class RecipeStoreTest {
         assertEmpty()
     }
 
+    @Test
+    fun aPhotoRowIsReadBack() = runTest {
+        store.putPhoto("a", "https://example.test/a", kept = true, atMillis = 5)
+        store.putPhoto("b", "https://example.test/b", kept = false, atMillis = 6)
+        assertThat(store.photosNow()).containsExactly(
+            "a", RecipePhoto("https://example.test/a", true, 5),
+            "b", RecipePhoto("https://example.test/b", false, 6),
+        )
+        assertThat(store.photos.first()).isEqualTo(store.photosNow())
+        store.putPhoto("a", "https://example.test/a2", kept = false, atMillis = 9)
+        assertThat(store.photosNow()["a"]).isEqualTo(RecipePhoto("https://example.test/a2", false, 9))
+        assertThat(RecipePhoto("https://example.test/a", true, 5).toString()).doesNotContain("example")
+    }
+
+    @Test
+    fun saveReadDropsThePhotoRowOfARecipeGone() = runTest {
+        store.saveRead(listOf(task("a"), task("b")))
+        store.putPhoto("a", "l", kept = true, atMillis = 1)
+        store.putPhoto("b", "l", kept = true, atMillis = 1)
+        store.saveRead(listOf(task("b")))
+        assertThat(store.photosNow().keys).containsExactly("b")
+    }
+
+    @Test
+    fun stopDeletesThePhotoRows() = runTest {
+        shopping.connect(Connection("c1", "shopping.sample", "list", emptyMap()))
+        store.putPhoto("a", "l", kept = true, atMillis = 1)
+        shopping.stop()
+        assertThat(store.photosNow()).isEmpty()
+    }
+
+    @Test
+    fun reconnectingDeletesThePhotoRows() = runTest {
+        shopping.connect(Connection("c1", "shopping.sample", "list", emptyMap()))
+        store.putPhoto("a", "l", kept = true, atMillis = 1)
+        shopping.connect(Connection("c2", "shopping.sample", "list", emptyMap()))
+        assertThat(store.photosNow()).isEmpty()
+    }
+
     private suspend fun fill() {
         store.saveRead(listOf(task("a")))
         store.failed("a", PageFailure.CANT_REACH, 1_000, 11)

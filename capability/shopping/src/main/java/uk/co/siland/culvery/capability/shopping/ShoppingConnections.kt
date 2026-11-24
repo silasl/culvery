@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import uk.co.siland.culvery.capability.shopping.recipes.RECIPES_ALREADY
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePhotoFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.capability.shopping.recipes.forConnection
@@ -35,6 +36,7 @@ class ShoppingConnections @Inject constructor(
     private val recipeSources: Set<@JvmSuppressWildcards RecipeSource>,
     private val recipes: RecipeStore,
     private val recipeFiles: RecipeFiles,
+    private val photoFiles: RecipePhotoFiles,
     private val sync: ShoppingSync,
     private val lock: ShoppingLock,
     private val loop: ShoppingDrainLoop,
@@ -59,6 +61,7 @@ class ShoppingConnections @Inject constructor(
                 store.connect(connection)
                 sync.connectionChanged()
             }
+            photoFiles.sweep(emptySet())
             readAfterConnecting()
         }
     }
@@ -93,12 +96,14 @@ class ShoppingConnections @Inject constructor(
         if (!mayConnect()) return false
         return withRecipeSource(false, { e -> Log.w(TAG, "Couldn't make the Recipes list again (${e::class.simpleName})") }) { stored, source ->
             val entries = source.remakeRecipes(stored.connection)
-            lock.withLock {
+            val remade = lock.withLock {
                 val now = store.connectionNow(stored.connection.id) ?: return@withLock false
                 store.mergeConfig(now, entries)
                 recipes.saveRead(emptyList())
                 true
             }
+            if (remade) photoFiles.sweep(emptySet())
+            remade
         }
     }
 
@@ -173,6 +178,7 @@ class ShoppingConnections @Inject constructor(
             store.stop()
             sync.connectionChanged()
         }
+        photoFiles.sweep(emptySet())
         if (service != null) toaster.show("Stopped using $service.")
         return true
     }

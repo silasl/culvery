@@ -84,6 +84,7 @@ import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeSource
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePhotoFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
 import uk.co.siland.culvery.core.plugin.Connection
@@ -554,7 +555,7 @@ internal class UiRig(readsRecipes: Boolean = true) {
     val recipesView = RecipesView(recipes, intake, view)
     val access = FakeAccess()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
-    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toasts, scope)
+    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), RecipePhotoFiles(context), sync, lock, loop, learning, access, toasts, scope)
 
     init {
         runBlocking { store.connect(Connection("c1", SAMPLE_DESCRIPTOR.id, "the sample list", emptyMap())) }

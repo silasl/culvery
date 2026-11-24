@@ -86,6 +86,7 @@ import uk.co.siland.culvery.capability.shopping.ShoppingSync
 import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePhotoFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
@@ -397,7 +398,7 @@ class ShellScreenshotTest {
             learning = learning,
             checks = checks,
             focus = ShoppingFocus(),
-            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), sync, lock, loop, learning, access, toaster, shoppingScope),
+            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), RecipePhotoFiles(context), sync, lock, loop, learning, access, toaster, shoppingScope),
             recipes = RecipesView(recipes, intake, view),
             intake = intake,
             toaster = toaster,

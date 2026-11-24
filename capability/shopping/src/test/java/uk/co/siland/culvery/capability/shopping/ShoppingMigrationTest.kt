@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.siland.culvery.capability.shopping.db.ALL_MIGRATIONS
 import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_1_2
+import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_2_3
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.plugin.Connection
@@ -67,6 +68,33 @@ class ShoppingMigrationTest {
             assertThat(recipes.recipesNow()).isEmpty()
             assertThat(recipes.failuresNow()).isEmpty()
             assertThat(recipes.listGone.first()).isFalse()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrates2To3AddsThePhotoTableAndKeepsTheRecipes() = runTest {
+        file.parentFile?.mkdirs()
+        file.delete()
+
+        val v2 = helper.createDatabase(2)
+        v2.execSQL("INSERT INTO recipe (id, title, note, position, changedAtMillis) VALUES ('r1', 'Soup', 'n', 0, 5)")
+        v2.close()
+
+        helper.runMigrationsAndValidate(3, listOf(SHOPPING_MIGRATION_2_3)).close()
+
+        val db = Room.databaseBuilder(context, ShoppingDatabase::class.java, file.path)
+            .addMigrations(*ALL_MIGRATIONS)
+            .setDriver(AndroidSQLiteDriver())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val recipes = RecipeStore(db)
+            assertThat(recipes.recipesNow().map { it.id }).containsExactly("r1")
+            assertThat(recipes.photosNow()).isEmpty()
+            recipes.putPhoto("r1", "l", kept = true, atMillis = 7)
+            assertThat(recipes.photosNow().keys).containsExactly("r1")
         } finally {
             db.close()
         }

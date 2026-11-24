@@ -96,6 +96,17 @@ data class RecipeFailureEntity(
     val changedAtMillis: Long,
 )
 
+/** A recipe's photo as tried: [link] is the recipe's link it was tried for, [kept] whether the file exists, [atMillis] when. */
+@Entity(tableName = "recipe_photo")
+data class RecipePhotoEntity(
+    @PrimaryKey val id: String,
+    val link: String,
+    val kept: Boolean,
+    val atMillis: Long,
+) {
+    override fun toString() = "RecipePhotoEntity(id=$id, kept=$kept, atMillis=$atMillis)"
+}
+
 /** How the Recipes list stands; [slot] is always 0. */
 @Entity(tableName = "recipe_state")
 data class RecipeStateEntity(
@@ -141,6 +152,21 @@ interface RecipeDao {
 
     @Query("DELETE FROM recipe_failure")
     suspend fun deleteFailures()
+
+    @Query("SELECT * FROM recipe_photo")
+    fun photos(): Flow<List<RecipePhotoEntity>>
+
+    @Query("SELECT * FROM recipe_photo")
+    suspend fun photosNow(): List<RecipePhotoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putPhoto(row: RecipePhotoEntity)
+
+    @Query("DELETE FROM recipe_photo WHERE id = :id")
+    suspend fun deletePhoto(id: String)
+
+    @Query("DELETE FROM recipe_photo")
+    suspend fun deletePhotos()
 
     @Query("SELECT * FROM recipe_state WHERE slot = 0")
     fun state(): Flow<RecipeStateEntity?>
@@ -278,13 +304,13 @@ interface ShoppingDao {
     suspend fun upsertSeen(row: SeenEntity)
 }
 
-/** v2 adds the recipe tables by the hand-written [SHOPPING_MIGRATION_1_2], as the calendar's migrations are. */
+/** v2 adds the recipe tables and v3 the photo table, by the hand-written [SHOPPING_MIGRATION_1_2] and [SHOPPING_MIGRATION_2_3], as the calendar's migrations are. */
 @Database(
     entities = [
         ConnectionEntity::class, ItemEntity::class, QueuedEntity::class, LearnedEntity::class, SeenEntity::class,
-        RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class,
+        RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class, RecipePhotoEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class ShoppingDatabase : RoomDatabase() {
