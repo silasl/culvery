@@ -53,6 +53,20 @@ class RecipePhotosTest {
     }
 
     @Test
+    fun aLongThinPictureOverThePixelBudgetIsNull() {
+        assertThat(sampleSizeFor(30000, 400)).isNull()
+        val bitmap = Bitmap.createBitmap(30000, 400, Bitmap.Config.ALPHA_8)
+        val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        assertThat(scalePhoto(bytes)).isNull()
+    }
+
+    @Test
+    fun aLargePictureWithinTheBudgetAfterSamplingIsScaled() {
+        assertThat(sampleSizeFor(6000, 4000)).isEqualTo(8)
+        assertThat(sizeOf(scalePhoto(png(6000, 4000))!!)).isEqualTo(480 to 320)
+    }
+
+    @Test
     fun theSampleSizeLeavesTheShortSideAtLeast320() {
         assertThat(sampleSizeFor(1600, 900)).isEqualTo(2)
         assertThat(sampleSizeFor(640, 640)).isEqualTo(2)

@@ -23,14 +23,18 @@ const val RECIPE_PHOTO_PX = 320
 const val RECIPE_PHOTO_RETRY_MS = 7 * 24 * 60 * 60_000L
 private const val JPEG_QUALITY = 85
 
-/** [bytes] as a JPEG whose short side is [RECIPE_PHOTO_PX], or the original's if that is smaller (never enlarged); null when they are not a picture. Not main-safe. */
+/** The most pixels a decode may produce, so a long thin picture cannot exhaust memory. */
+const val RECIPE_PHOTO_MAX_DECODED_PIXELS = 4_000_000L
+
+/** [bytes] as a JPEG whose short side is [RECIPE_PHOTO_PX], or the original's if that is smaller (never enlarged); null when they are not a picture or cannot be decoded within [RECIPE_PHOTO_MAX_DECODED_PIXELS]. Not main-safe. */
 internal fun scalePhoto(bytes: ByteArray): ByteArray? {
     if (bytes.isEmpty()) return null
     try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight) }
+        val sample = sampleSizeFor(bounds.outWidth, bounds.outHeight) ?: return null
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         val short = min(decoded.width, decoded.height)
         val scaled = if (short <= RECIPE_PHOTO_PX) {
@@ -49,12 +53,13 @@ internal fun scalePhoto(bytes: ByteArray): ByteArray? {
     }
 }
 
-/** The largest power of two that leaves the short side at least [RECIPE_PHOTO_PX]. */
-internal fun sampleSizeFor(width: Int, height: Int): Int {
+/** The largest power of two that leaves the short side at least [RECIPE_PHOTO_PX]; null if the decode would still exceed [RECIPE_PHOTO_MAX_DECODED_PIXELS]. */
+internal fun sampleSizeFor(width: Int, height: Int): Int? {
     val short = min(width, height)
     var sample = 1
     while (short / (sample * 2) >= RECIPE_PHOTO_PX) sample *= 2
-    return sample
+    val pixels = (width / sample).toLong() * (height / sample)
+    return sample.takeIf { pixels <= RECIPE_PHOTO_MAX_DECODED_PIXELS }
 }
 
 /** The scaled photos, one JPEG per recipe in the app's private files, named by the SHA-256 of the recipe's id so no name or case leaks into a path. */
