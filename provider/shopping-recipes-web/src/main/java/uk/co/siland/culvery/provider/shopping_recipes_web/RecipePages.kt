@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import uk.co.siland.culvery.capability.shopping.recipes.PageRecipe
@@ -14,11 +15,18 @@ import uk.co.siland.culvery.capability.shopping.recipes.PageRecipe
 /** No recipe is looked for deeper than this, so a page can't nest its way to a stack overflow. */
 private const val RECIPE_DEPTH_MAX = 32
 
-internal fun recipesIn(html: String): List<PageRecipe> =
-    Jsoup.parse(html).select("script[type=application/ld+json]")
+internal fun recipesIn(html: String): List<PageRecipe> {
+    val page = Jsoup.parse(html)
+    val ogImage = page.selectFirst("meta[property=og:image]")?.attr("content")?.let { httpsOrNull(it) }
+    return page.select("script[type=application/ld+json]")
         .mapNotNull { block -> jsonOrNull(block.data()) }
         .flatMap { recipeObjects(it, 0) }
-        .mapNotNull { recipe(it) }
+        .mapNotNull { recipe(it, ogImage) }
+}
+
+/** [address] when it is an absolute https address. */
+internal fun httpsOrNull(address: String): String? =
+    address.trim().takeIf { it.toHttpUrlOrNull()?.scheme == "https" }
 
 /** [text] as JSON, or null when it is broken or nested too deep to read. */
 internal fun jsonOrNull(text: String): JsonElement? =
@@ -45,14 +53,21 @@ private fun JsonObject.isRecipe(): Boolean = when (val type = this["@type"]) {
     else -> false
 }
 
-private fun recipe(json: JsonObject): PageRecipe? {
+private fun recipe(json: JsonObject, ogImage: String?): PageRecipe? {
     val ingredients = (json["recipeIngredient"] as? JsonArray).orEmpty()
         .mapNotNull { it.text() }
         .filter { it.isNotBlank() }
         .map { readLine(it) }
     if (ingredients.isEmpty()) return null
     val yieldValue = json["recipeYield"].let { if (it is JsonArray) it.firstOrNull() else it }
-    return PageRecipe(json["name"].text().orEmpty(), yieldValue.text(), ingredients)
+    val photo = if (json.containsKey("image")) photoOf(json) else ogImage
+    return PageRecipe(json["name"].text().orEmpty(), yieldValue.text(), ingredients, photo)
+}
+
+private fun photoOf(json: JsonObject): String? {
+    val image = json["image"].let { if (it is JsonArray) it.firstOrNull() else it }
+    val address = if (image is JsonObject) image["url"].text() else image.text()
+    return address?.let { httpsOrNull(it) }
 }
 
 private fun JsonElement?.text(): String? =

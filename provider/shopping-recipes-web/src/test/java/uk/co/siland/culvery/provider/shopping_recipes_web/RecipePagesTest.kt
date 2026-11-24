@@ -24,6 +24,7 @@ class RecipePagesTest {
                 ReadIngredient("Quince paste", "2 tbsp"),
                 ReadIngredient("Hard cheese", "100g"),
             ),
+            null,
         )
 
         assertThat(recipesIn(page("clean.html"))).containsExactly(expected)
@@ -97,5 +98,50 @@ class RecipePagesTest {
         val unclosed = "[".repeat(1_000_000)
 
         assertThat(recipesIn(blocks(nested, good, graphs, unclosed)).map { it.name }).containsExactly("Leek tart")
+    }
+
+    private fun withImage(image: String) =
+        blocks("""{"@type": "Recipe", "name": "Carrot loaf", "image": $image, "recipeIngredient": ["2 carrots"]}""")
+
+    @Test
+    fun anImageStringIsThePhoto() {
+        assertThat(recipesIn(page("image-string.html")).single().photo).isEqualTo("https://example.com/p/a.jpg")
+    }
+
+    @Test
+    fun theFirstOfAnImageListIsThePhoto() {
+        assertThat(recipesIn(page("image-list.html")).single().photo).isEqualTo("https://example.com/p/first.jpg")
+    }
+
+    @Test
+    fun anImageObjectsUrlIsThePhoto() {
+        assertThat(recipesIn(page("image-object.html")).single().photo).isEqualTo("https://example.com/p/obj.jpg")
+    }
+
+    @Test
+    fun ogImageIsUsedWhenTheRecipeHasNone() {
+        assertThat(recipesIn(page("og-only.html")).single().photo).isEqualTo("https://example.com/p/og.jpg")
+    }
+
+    @Test
+    fun aRecipesOwnImageBeatsOgImage() {
+        val html = page("og-only.html").replace("\"recipeIngredient\"", "\"image\": \"https://example.com/p/own.jpg\", \"recipeIngredient\"")
+
+        assertThat(recipesIn(html).single().photo).isEqualTo("https://example.com/p/own.jpg")
+    }
+
+    @Test
+    fun anImageThatIsNotAnHttpsAddressIsNoPhoto() {
+        listOf(
+            "\"data:image/png;base64,AAAA\"",
+            "\"/p/a.jpg\"",
+            "\"http://example.com/a.jpg\"",
+            """{"@type":"ImageObject"}""",
+        ).forEach { assertThat(recipesIn(withImage(it)).single().photo).isNull() }
+    }
+
+    @Test
+    fun aPageWithNoImageHasNoPhoto() {
+        assertThat(recipesIn(page("clean.html")).single().photo).isNull()
     }
 }

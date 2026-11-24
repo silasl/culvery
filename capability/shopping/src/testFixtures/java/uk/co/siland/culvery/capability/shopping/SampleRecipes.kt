@@ -27,7 +27,7 @@ private const val MYSTERY_STEW = "https://example.com/mystery-stew"
 
 /** The sample household's pages: the mystery stew is found, but its one line doesn't read back, so it is unreadable and no other reader is asked. */
 fun sampleHouseholdPages(): MutableMap<String, PageRead> =
-    mutableMapOf(MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", ""))))))
+    mutableMapOf(MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null))))
 
 private val CHILLI_BUY = listOf(
     "Beef mince (500g)", "Red onions (2)", "Garlic (3 cloves)", "Red pepper (2)", "Carrots (2)", "Chopped tomatoes (2 tins)",

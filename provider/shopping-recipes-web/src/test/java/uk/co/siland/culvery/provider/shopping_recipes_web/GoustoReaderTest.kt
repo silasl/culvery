@@ -81,4 +81,31 @@ class GoustoReaderTest {
         assertThat(goustoRecipe("""{"data": {"entry": """ + "[".repeat(1_000_000) + "]".repeat(1_000_000) + "}}")).isNull()
         assertThat(goustoRecipe("[".repeat(1_000_000))).isNull()
     }
+
+    private fun withImages(vararg widths: Int): String {
+        val images = widths.joinToString(",") { """{"image": "https://example.com/g/$it.jpg", "width": $it}""" }
+        return answer.replaceFirst("\"title\": \"Parsnip and quince crumble\",", "\"title\": \"Parsnip and quince crumble\", \"media\": {\"images\": [$images]},")
+    }
+
+    @Test
+    fun theNarrowestImageAtLeast320WideIsThePhoto() {
+        assertThat(goustoRecipe(withImages(50, 400, 1500))!!.photo).isEqualTo("https://example.com/g/400.jpg")
+    }
+
+    @Test
+    fun withOnlyNarrowImagesTheWidestIsThePhoto() {
+        assertThat(goustoRecipe(withImages(50, 200, 100))!!.photo).isEqualTo("https://example.com/g/200.jpg")
+    }
+
+    @Test
+    fun noMediaIsNoPhoto() {
+        assertThat(goustoRecipe(answer)!!.photo).isNull()
+    }
+
+    @Test
+    fun anImageThatIsNotHttpsIsNoPhoto() {
+        val http = answer.replaceFirst("\"title\": \"Parsnip and quince crumble\",", "\"title\": \"Parsnip and quince crumble\", \"media\": {\"images\": [{\"image\": \"http://example.com/g/a.jpg\", \"width\": 400}]},")
+
+        assertThat(goustoRecipe(http)!!.photo).isNull()
+    }
 }

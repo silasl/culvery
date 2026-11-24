@@ -10,7 +10,7 @@ data class ReadIngredient(val name: String, val amount: String, val aside: Aside
     override fun toString() = "ReadIngredient"
 }
 
-data class PageRecipe(val name: String, val serves: String?, val ingredients: List<ReadIngredient>) {
+data class PageRecipe(val name: String, val serves: String?, val ingredients: List<ReadIngredient>, val photo: String?) {
     override fun toString() = "PageRecipe"
 }
 

@@ -15,6 +15,7 @@ internal const val GOUSTO_RECIPE_URL = "https://production-api.gousto.co.uk/cmsr
 
 private val GOUSTO_HOSTS = setOf("gousto.co.uk", "www.gousto.co.uk")
 private const val PREFERRED_PORTIONS = 4
+private const val PHOTO_MIN_WIDTH = 320
 private val TRAILING_COUNT = Regex("""\s+x\d+$""")
 private val BRACKET = Regex("""\(([^)]+)\)""")
 private val SLUG = Regex("""[a-z0-9-]+""")
@@ -46,7 +47,14 @@ internal fun goustoRecipe(json: String): PageRecipe? {
         .filter { it.isNotEmpty() && !it.equals("water", ignoreCase = true) }
         .map { ReadIngredient(it, "", Aside.BASIC) }
     if (bought.isEmpty() && basics.isEmpty()) return null
-    return PageRecipe(title, portions.toString(), bought + basics)
+    return PageRecipe(title, portions.toString(), bought + basics, goustoPhoto(entry))
+}
+
+private fun goustoPhoto(entry: JsonObject): String? {
+    val images = entry.obj("media")?.list("images").orEmpty().filterIsInstance<JsonObject>()
+        .mapNotNull { image -> image.text("image")?.let { address -> image.int("width")?.let { address to it } } }
+    val pick = images.filter { it.second >= PHOTO_MIN_WIDTH }.minByOrNull { it.second } ?: images.maxByOrNull { it.second }
+    return pick?.first?.let { httpsOrNull(it) }
 }
 
 private fun amount(bracket: String?, inBox: Int): String = when {

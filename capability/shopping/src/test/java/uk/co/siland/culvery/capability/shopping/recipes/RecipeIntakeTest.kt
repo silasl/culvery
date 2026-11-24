@@ -35,7 +35,7 @@ class RecipeIntakeTest : ShoppingTestBase() {
     fun clearLogs() = ShadowLog.clear()
 
     private fun recipe(name: String, vararg ingredients: Pair<String, String>) =
-        PageRecipe(name, "4", ingredients.map { (n, amount) -> ReadIngredient(n, amount) })
+        PageRecipe(name, "4", ingredients.map { (n, amount) -> ReadIngredient(n, amount) }, null)
 
     private fun found(vararg recipes: PageRecipe) = PageRead.Found(recipes.toList())
 
