@@ -1203,6 +1203,21 @@ The tablet ran the release from 9ca5850a. Everything was read over adb; nothing 
 - **Cut from the spec, as planned:** no amounts on the shopping list; no adding up across recipes; no editing a recipe at the wall; nothing on the Home card; no inventory.
 - **Put back:** the font size (1.0); the test file removed. The sample list keeps nothing across a restart.
 
+## Plan 24 (Recipes): on the tablet (2026-11-24)
+- **Set-up:** the release from f6e46498 (branch plan-24-recipes) on the SM-T510, installed with `-r` over the 19 Nov release (mapping `culvery-notes/mappings/mapping-f6e4649.txt`; `grep -c DebugClock` gave 0). The tablet went to Android's lock screen after the install; once the user unlocked it Culvery was in front and pinned.
+- **Starter files:** `adb push` wrote the ten files from `culvery-notes/recipes/starter/` to the app's `recipes` folder (Android 11), which the emulator's `adb shell` could not do. The plan said eleven files; ten were written.
+- **Worked (the user, at the wall and on a phone):**
+  1. Settings › Shopping › "Add recipes from this tablet" added the ten, and the Recipes list shows them.
+  2. Taming Twins lets the tablet in, where it refused the scripted fetch. "Slow cooker pulled pork" (its file held the link only) read as Serves 8, four to buy, seven cupboard and optional. It showed "Reading…" for about two minutes first: the 60-second settle, then up to a minute until the next check. The user took that for stuck.
+  3. A new link added on a phone was read at the wall.
+  4. A line fixed in a note on the phone reached the wall.
+  5. A book recipe typed with no link shows.
+  6. A recipe's items added at the wall reached the phone.
+- **Read wrong:** the pulled pork page's "Reserved liquid from cooking, 8 tbsp" came in under To buy.
+- **The log, ten minutes from the install:** no Recipes, RecipesWeb or GoogleTasks warning, no crash, and no recipe's name, site, link or ingredient in any of the app's lines. Heat at thermal 0, battery 25.9 °C.
+- **Asked for (the user, 2026-11-24):** a slightly prettier Recipes list.
+- **Not ruled:** whether item 25 comes off the numbered list.
+
 ## From Plan 24
 Left by the final review and its re-review (2026-11-23), none blocking:
 - TalkBack has no words for an unreadable recipe in the list (an icon with no description); it needs copy.
