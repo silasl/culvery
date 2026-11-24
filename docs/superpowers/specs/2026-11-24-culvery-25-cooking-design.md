@@ -38,14 +38,14 @@ The cooking recipes come first, in the order they joined; the rest follow as now
 
 ### 4.2 The recipe's screen
 - **Add** ("Add 9 to the list") also puts the recipe in Cooking. Its words and toast are unchanged.
-- **While cooking:** a quiet **Cooked** button beside Close in the header (my call on the place). Tapping it takes the recipe out of Cooking and shows a toast, "Cooked", with **Undo** (my call). Nothing else on the screen changes.
+- **While cooking:** a quiet **Cooked** button beside Close in the header (my call on the place). Tapping it takes the recipe out of Cooking and shows a toast, "Taken off Cooking", with **Undo** (my call). Nothing else on the screen changes.
 
 ## 5. How it works
-- **What is remembered** (in `shopping.db`, a migration from version 4): the recipe, when it joined, whether it has become ready, and the `textKey` of each item it needs.
-- **Joining:** by Add only. The items it needs are the lines ticked at Add **and** the to-buy lines already open on the list (shown "On the list"). That is how a shared item counts for both recipes: one "Onions" row, needed by two. An Add that puts nothing on the list (everything unticked) does not join.
-- **Add again** on a cooking recipe adds the newly ticked lines to what it needs; if it was ready it is no longer.
+- **What is remembered** (in `shopping.db`, a migration from version 4): the recipe, when it joined, and the `textKey` of each item it needs.
+- **Joining:** by Add only. The items it needs are the lines ticked at Add **and** the to-buy lines already open on the list (shown "On the list"). That is how a shared item counts for both recipes: one "Onions" row, needed by two. Add is disabled with nothing ticked, so a recipe cannot join with nothing.
+- **Add again** on a cooking recipe adds the newly ticked lines to what it needs.
 - **Still to buy:** how many of its needed items are open on the shopping list now, by `textKey`. An item ticked, deleted or renamed on any device is no longer open, so it stops counting; the wall doesn't ask why.
-- **Ready** is set the first time the count reaches zero, and stays: an item of the same name added later for something else doesn't un-ready it. Only Add on that recipe does.
+- **Ready** is the count at zero, worked out each time and not remembered. So an item of the same name put back on the list for something else counts again ("1 still to buy") until it is bought. (My call, changed while planning: remembering "bought" needs a background writer racing the list's own sync, and a wrong "Ready" is worse than a cautious count.)
 - **Leaving:** Cooked; the recipe leaving the Recipes list; its link changing (it is a different recipe; my call); Shopping stopped or reconnected (Plan 24 ruling 12).
 - **Checked when:** whenever the shopping list, the recipes or the set changes. No timer.
 
@@ -62,7 +62,7 @@ The user chose 1 with decision 2.
 - Shown words go through `RecipeWords.kt`; the copy scan's rules hold (curly apostrophes).
 
 ## 8. Tests
-- **The set:** Add joins with the ticked and the already-open lines; an Add of nothing doesn't join; a shared item counts for two recipes and ticking it clears both; an item deleted counts as bought; Add again extends and un-readies; ready sticks when a same-named item returns; Cooked and Undo (Undo restores what it needed and its ready state); a recipe gone; a link changed; Shopping stopped.
+- **The set:** Add joins with the ticked and the already-open lines; a shared item counts for two recipes and ticking it clears both; an item deleted counts as bought; Add again extends; a same-named item put back counts again; Cooked and Undo (Undo restores what it needed); a recipe gone; a link changed; Shopping stopped.
 - **Words:** each state's line, singular and plural, with and without Not checked.
 - **Screens (Roborazzi):** Recipes with cooking cards (to buy, ready, not checked, no photo) and with none; the order; the recipe's screen cooking and not; light and dark; font 1.3.
 - **Migration** 4 to 5 carrying a photo row and a not-checked row.
