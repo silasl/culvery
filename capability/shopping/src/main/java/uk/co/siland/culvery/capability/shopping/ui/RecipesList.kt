@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.co.siland.culvery.capability.shopping.recipes.CANT_REACH
@@ -186,12 +186,14 @@ internal fun interface RecipePhotoSource {
 internal val LocalRecipePhotoSource = staticCompositionLocalOf<RecipePhotoSource> { FileRecipePhotos }
 
 /** Decoded off the main thread each time a card is drawn (no cache); null when the file is missing or isn't a picture. */
-private val FileRecipePhotos = RecipePhotoSource { file ->
+internal val FileRecipePhotos = RecipePhotoSource { file ->
     withContext(Dispatchers.IO) {
         try {
             val bytes = file.readBytes()
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             null
         } catch (e: OutOfMemoryError) {
             null
