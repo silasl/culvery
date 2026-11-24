@@ -49,7 +49,7 @@ private fun textIngredients(page: Document): List<ReadIngredient>? {
     val elements = page.allElements
     val heading = elements.indexOfFirst { it.normalName() in HEADINGS && INGREDIENTS_HEADING.matches(it.text().trim()) }
     if (heading < 0) return null
-    val list = elements.drop(heading + 1)
+    val list = elements.subList(heading + 1, elements.size)
         .firstOrNull { it.normalName() in HEADINGS || it.normalName() == "ul" || it.normalName() == "ol" }
         ?.takeIf { it.normalName() !in HEADINGS } ?: return null
     val lines = list.children().filter { it.normalName() == "li" }.map { it.text().trim() }.filter { it.isNotEmpty() }
