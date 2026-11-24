@@ -60,7 +60,7 @@ private fun recipe(json: JsonObject, ogImage: String?): PageRecipe? {
         .map { readLine(it) }
     if (ingredients.isEmpty()) return null
     val yieldValue = json["recipeYield"].let { if (it is JsonArray) it.firstOrNull() else it }
-    val photo = if (json.containsKey("image")) photoOf(json) else ogImage
+    val photo = photoOf(json) ?: ogImage
     return PageRecipe(json["name"].text().orEmpty(), yieldValue.text(), ingredients, photo)
 }
 

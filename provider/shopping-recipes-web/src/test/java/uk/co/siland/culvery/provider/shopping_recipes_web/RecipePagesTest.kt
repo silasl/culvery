@@ -144,4 +144,18 @@ class RecipePagesTest {
     fun aPageWithNoImageHasNoPhoto() {
         assertThat(recipesIn(page("clean.html")).single().photo).isNull()
     }
+
+    @Test
+    fun anUnusableImageFallsBackToOgImage() {
+        val html = page("og-only.html").replace("\"recipeIngredient\"", "\"image\": \"/p/a.jpg\", \"recipeIngredient\"")
+
+        assertThat(recipesIn(html).single().photo).isEqualTo("https://example.com/p/og.jpg")
+    }
+
+    @Test
+    fun anOgImageThatIsNotHttpsIsNoPhoto() {
+        val html = page("og-only.html").replace("https://example.com/p/og.jpg", "http://example.com/p/og.jpg")
+
+        assertThat(recipesIn(html).single().photo).isNull()
+    }
 }
