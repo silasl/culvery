@@ -56,16 +56,19 @@ class RecipesView @Inject constructor(
     private val shopping: ShoppingView,
     private val photoFiles: RecipePhotoFiles,
 ) {
-    val state: Flow<RecipesState> = combine(recipes.recipes, recipes.failures, intake.reading, recipes.listGone, recipes.photos) { tasks, failures, reading, gone, photos ->
+    // Only the kept rows, so a miss written during a pass re-derives nothing.
+    private val keptPhotos: Flow<Map<String, RecipePhoto>> = recipes.photos.map { rows -> rows.filterValues { it.kept } }.distinctUntilChanged()
+
+    val state: Flow<RecipesState> = combine(recipes.recipes, recipes.failures, intake.reading, recipes.listGone, keptPhotos) { tasks, failures, reading, gone, photos ->
         RecipesState(
             tasks.map { task ->
                 val note = parseNote(task.title, task.note)
-                val kept = photos[task.id]?.let { it.kept && it.link == note.link } == true
-                val title = titleOf(task, note)
+                val site = note.site()
+                val title = titleOf(task, site)
                 RecipeRow(
                     task.id, title, statusOf(task.id, note, failures[task.id], reading),
-                    serves = note.serves, toBuy = note.toBuy().size, site = note.site()?.takeIf { it != title },
-                    photo = if (kept) photoFiles.file(task.id) else null,
+                    serves = note.serves, toBuy = note.ingredients.count { !it.cupboard }, site = site?.takeIf { it != title },
+                    photo = if (photos[task.id]?.keptFor(note.link) == true) photoFiles.file(task.id) else null,
                 )
             },
             gone,
@@ -77,11 +80,12 @@ class RecipesView @Inject constructor(
         val task = tasks.firstOrNull { it.id == id } ?: return@combine null
         val note = parseNote(task.title, task.note)
         val cupboard = note.ingredients.filter { it.cupboard }
+        val site = note.site()
         RecipeDetail(
             id = task.id,
-            title = titleOf(task, note),
+            title = titleOf(task, site),
             serves = note.serves,
-            site = note.site(),
+            site = site,
             status = statusOf(task.id, note, failures[task.id], reading),
             toBuy = note.toBuy().map { it.lineFor(open) },
             cupboard = cupboard.map { it.lineFor(open) },
@@ -104,9 +108,9 @@ private fun Ingredient.lineFor(open: Set<String>): RecipeLine {
 }
 
 /** The task's title, or its link's site when the title is blank or is the link. */
-private fun titleOf(task: RecipeTask, note: RecipeNote): String {
+private fun titleOf(task: RecipeTask, site: String?): String {
     val typed = task.title.trim()
-    return if (isBlankOrLink(typed)) note.site() ?: typed else typed
+    return if (isBlankOrLink(typed)) site ?: typed else typed
 }
 
 private fun statusOf(id: String, note: RecipeNote, failure: RecipeFailure?, reading: Set<String>): RecipeStatus = when {

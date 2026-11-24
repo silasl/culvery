@@ -3,7 +3,6 @@ package uk.co.siland.culvery.capability.shopping.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +64,7 @@ import uk.co.siland.culvery.core.ui.HhType
 import uk.co.siland.culvery.core.ui.Icons
 import uk.co.siland.culvery.core.ui.PageHeaderTokens
 import uk.co.siland.culvery.core.ui.hhClickable
+import uk.co.siland.culvery.core.ui.listRowCard
 
 /** The Recipes list in the tab's place (24 §5.6); [onMakeList] asks for an Admin's PIN. */
 @Composable
@@ -116,16 +115,13 @@ internal fun RecipesList(state: RecipesState, service: String, onOpen: (RecipeRo
 @Composable
 private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Unit) {
     val c = Culvery.colors
-    val shape = RoundedCornerShape(ShoppingDimens.recipeCardRadius)
     val side = ShoppingDimens.recipeCardHeight
     Row(
         modifier = Modifier
             .padding(bottom = ShoppingDimens.recipeCardGap)
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(shape)
-            .background(c.surf)
-            .border(1.dp, c.border, shape)
+            .listRowCard(c, minHeight = 0.dp)
             .testTag(tag)
             .hhClickable(onOpen),
     ) {
@@ -189,13 +185,12 @@ internal val LocalRecipePhotoSource = staticCompositionLocalOf<RecipePhotoSource
 internal val FileRecipePhotos = RecipePhotoSource { file ->
     withContext(Dispatchers.IO) {
         try {
-            val bytes = file.readBytes()
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            BitmapFactory.decodeFile(file.path)?.asImageBitmap()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
-        } catch (e: OutOfMemoryError) {
+        } catch (_: OutOfMemoryError) {
             null
         }
     }

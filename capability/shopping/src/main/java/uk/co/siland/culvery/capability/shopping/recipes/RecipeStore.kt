@@ -19,6 +19,9 @@ data class RecipeFailure(val why: PageFailure, val atMillis: Long, val changedAt
 /** The photo tried for a recipe's [link], whether a file was [kept], and when. */
 data class RecipePhoto(val link: String, val kept: Boolean, val atMillis: Long) {
     override fun toString() = "RecipePhoto(kept=$kept, atMillis=$atMillis)"
+
+    /** Whether a file is kept for a recipe whose link is now [link]; a photo tried for another link counts as none. */
+    fun keptFor(link: String?): Boolean = kept && this.link == link
 }
 
 /** The tablet's copy of the Recipes list, in shopping.db. As with `ShoppingStore`, its callers hold `ShoppingLock`. */
@@ -42,9 +45,7 @@ class RecipeStore @Inject constructor(private val db: ShoppingDatabase) {
         for (failure in dao.failuresNow()) {
             if (changedAt[failure.id] != failure.changedAtMillis) dao.deleteFailure(failure.id)
         }
-        for (photo in dao.photosNow()) {
-            if (photo.id !in changedAt) dao.deletePhoto(photo.id)
-        }
+        dao.deletePhotosOfGoneRecipes()
         if (dao.stateNow()?.listGone == true) dao.putState(RecipeStateEntity(listGone = false))
     }
 

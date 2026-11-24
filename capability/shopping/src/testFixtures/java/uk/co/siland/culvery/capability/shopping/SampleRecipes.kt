@@ -10,9 +10,14 @@ import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 class SampleRecipeReader(
     val pages: MutableMap<String, PageRead> = mutableMapOf(),
     val photos: MutableMap<String, ByteArray> = mutableMapOf(),
+    private val drawn: (String) -> ByteArray? = { null },
 ) : RecipePageReader {
     /** How many pages were read. */
     var reads = 0
+        private set
+
+    /** How many pictures were asked for. */
+    var photoReads = 0
         private set
 
     /** Runs as each read answers, after its answer is taken. */
@@ -25,13 +30,9 @@ class SampleRecipeReader(
         return answer
     }
 
-    /** How many pictures were asked for. */
-    var photoReads = 0
-        private set
-
     override suspend fun photo(address: String): ByteArray? {
         photoReads++
-        return photos[address]
+        return photos[address] ?: drawn(address)
     }
 }
 

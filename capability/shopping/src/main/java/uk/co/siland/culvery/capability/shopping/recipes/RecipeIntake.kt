@@ -64,6 +64,9 @@ class RecipeIntake @Inject constructor(
     // So an unchanged read isn't logged every minute.
     private var lastReadCount = -1
 
+    // The ids whose files the directory holds, as of the last sweep and the photos kept since; the directory is listed only when the kept ids differ.
+    private var sweptIds: Set<String>? = null
+
     private val _reading = MutableStateFlow(emptySet<String>())
 
     /** The ids being read now. */
@@ -136,13 +139,17 @@ class RecipeIntake @Inject constructor(
     /** Reads the page of each recipe of [taken] whose photo is not kept or due a retry, while reads are left, and keeps what it finds. */
     private suspend fun findPhotos(connectionId: String, taken: Taken) {
         val photos = recipes.photosNow()
-        photoFiles.sweep(photos.filterValues { it.kept }.keys)
+        val keptIds = photos.filterValues { it.kept }.keys.toSet()
+        if (keptIds != sweptIds) {
+            photoFiles.sweep(keptIds)
+            sweptIds = keptIds
+        }
         for (task in taken.tasks) {
             val note = parseNote(task.title, task.note)
             val link = note.link ?: continue
             if (note.ingredients.isEmpty()) continue
             val photo = photos[task.id]
-            if (photo != null && photo.link == link && (photo.kept || clock.within(photo.atMillis, RECIPE_PHOTO_RETRY_MS))) continue
+            if (photo != null && (photo.keptFor(link) || (photo.link == link && clock.within(photo.atMillis, RECIPE_PHOTO_RETRY_MS)))) continue
             if (!mayRead()) return
             val answer = readPage(link)
             // Unreached is not a miss: the next pass tries again.
@@ -157,25 +164,23 @@ class RecipeIntake @Inject constructor(
 
     /** Fetches, scales and keeps [id]'s photo from [address], or remembers the miss; false when Shopping no longer holds the pass's connection. */
     private suspend fun keepPhoto(connectionId: String, taken: Taken, id: String, link: String, address: String?): Boolean {
-        val why = run {
-            if (address == null) return@run PhotoMiss.NO_ADDRESS
-            val bytes = orderedReaders.firstNotNullOfOrNull { it.photo(address) } ?: return@run PhotoMiss.FETCH
-            val jpeg = withContext(Dispatchers.Default) { scalePhoto(bytes) } ?: return@run PhotoMiss.DECODE
-            if (!holds(connectionId)) return false
-            try {
-                photoFiles.write(id, jpeg)
-            } catch (_: IOException) {
-                return@run PhotoMiss.WRITE
-            }
-            if (guarded(connectionId) { recipes.putPhoto(id, link, kept = true, clock.nowMillis()) } == null) {
-                // Stopped while the file was written: the stop's sweep may have run before it.
-                photoFiles.delete(id)
-                return false
-            }
-            taken.photos++
-            return true
+        if (address == null) return missed(connectionId, id, link, PhotoMiss.NO_ADDRESS)
+        val bytes = orderedReaders.firstNotNullOfOrNull { it.photo(address) } ?: return missed(connectionId, id, link, PhotoMiss.FETCH)
+        val jpeg = withContext(Dispatchers.Default) { scalePhoto(bytes) } ?: return missed(connectionId, id, link, PhotoMiss.DECODE)
+        if (!holds(connectionId)) return false
+        try {
+            photoFiles.write(id, jpeg)
+        } catch (_: IOException) {
+            return missed(connectionId, id, link, PhotoMiss.WRITE)
         }
-        return missed(connectionId, id, link, why)
+        if (guarded(connectionId) { recipes.putPhoto(id, link, kept = true, clock.nowMillis()) } == null) {
+            // Stopped while the file was written: the stop's sweep may have run before it.
+            photoFiles.delete(id)
+            return false
+        }
+        taken.photos++
+        sweptIds = sweptIds?.plus(id)
+        return true
     }
 
     /** Remembers that [id] has no photo for [link], so it waits a week; false when Shopping no longer holds the pass's connection. */

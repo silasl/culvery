@@ -26,7 +26,7 @@ internal fun recipesIn(html: String): List<PageRecipe> {
 
 /** [address] when it is an absolute https address. */
 internal fun httpsOrNull(address: String): String? =
-    address.trim().takeIf { it.toHttpUrlOrNull()?.scheme == "https" }
+    address.trim().takeIf { it.toHttpUrlOrNull()?.isHttps == true }
 
 /** [text] as JSON, or null when it is broken or nested too deep to read. */
 internal fun jsonOrNull(text: String): JsonElement? =

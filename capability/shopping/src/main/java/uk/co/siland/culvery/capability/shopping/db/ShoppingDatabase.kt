@@ -168,6 +168,9 @@ interface RecipeDao {
     @Query("DELETE FROM recipe_photo")
     suspend fun deletePhotos()
 
+    @Query("DELETE FROM recipe_photo WHERE id NOT IN (SELECT id FROM recipe)")
+    suspend fun deletePhotosOfGoneRecipes()
+
     @Query("SELECT * FROM recipe_state WHERE slot = 0")
     fun state(): Flow<RecipeStateEntity?>
 

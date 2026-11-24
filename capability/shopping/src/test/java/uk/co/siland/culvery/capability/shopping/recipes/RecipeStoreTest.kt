@@ -164,6 +164,15 @@ class RecipeStoreTest {
         assertThat(store.photosNow()).isEmpty()
     }
 
+    @Test
+    fun aPhotoIsKeptOnlyForTheLinkItWasTriedFor() {
+        val kept = RecipePhoto("https://example.com/a", kept = true, atMillis = 1)
+        assertThat(kept.keptFor("https://example.com/a")).isTrue()
+        assertThat(kept.keptFor("https://example.com/b")).isFalse()
+        assertThat(kept.keptFor(null)).isFalse()
+        assertThat(kept.copy(kept = false).keptFor("https://example.com/a")).isFalse()
+    }
+
     private suspend fun fill() {
         store.saveRead(listOf(task("a")))
         store.failed("a", PageFailure.CANT_REACH, 1_000, 11)

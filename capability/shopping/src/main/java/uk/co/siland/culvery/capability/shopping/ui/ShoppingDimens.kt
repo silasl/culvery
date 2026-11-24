@@ -39,7 +39,6 @@ internal object ShoppingDimens {
     // The recipe cards: a square photo the card's height at the left, the words after it.
     val recipeCardHeight = 108.dp
     val recipeCardGap = 12.dp
-    val recipeCardRadius = 19.dp
     val recipeName = 17.sp
     val recipeWordsPaddingH = 16.dp
     val recipeWordsPaddingV = 10.dp

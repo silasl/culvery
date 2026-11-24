@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
@@ -72,19 +73,19 @@ class RecipePhotoFiles internal constructor(private val dir: File) {
     fun file(id: String): File = File(dir, name(id))
 
     /** Replaces [id]'s photo with [jpeg], so a reader never sees half a file. */
-    suspend fun write(id: String, jpeg: ByteArray) = withContext(Dispatchers.IO) {
-        dir.mkdirs()
-        val target = file(id)
-        val temp = File(dir, "${target.name}.tmp")
-        temp.writeBytes(jpeg)
-        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        Unit
+    suspend fun write(id: String, jpeg: ByteArray) {
+        withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            val target = file(id)
+            val temp = File(dir, "${target.name}.tmp")
+            temp.writeBytes(jpeg)
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     /** Deletes [id]'s photo, if it has one. */
-    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
-        file(id).delete()
-        Unit
+    suspend fun delete(id: String) {
+        withContext(Dispatchers.IO) { file(id).delete() }
     }
 
     /** Deletes every file that is not the photo of an id in [keep]. */
@@ -93,6 +94,9 @@ class RecipePhotoFiles internal constructor(private val dir: File) {
         dir.listFiles()?.forEach { if (it.name !in kept) it.delete() }
     }
 
-    private fun name(id: String): String =
+    private val names = ConcurrentHashMap<String, String>()
+
+    private fun name(id: String): String = names.getOrPut(id) {
         MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) } + ".jpg"
+    }
 }

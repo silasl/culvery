@@ -52,15 +52,11 @@ object SampleShoppingModule {
     /** Answers the sample's unreadable recipe itself, before the web reader (readers go by class name), so it is never fetched. */
     @Provides
     @IntoSet
-    fun asPageReader(): RecipePageReader = SampleRecipeReader(sampleHouseholdPages(), DrawnPhotos())
+    fun asPageReader(): RecipePageReader = SampleRecipeReader(sampleHouseholdPages(), drawn = { address -> traybakePhoto.takeIf { address == SAMPLE_TRAYBAKE_PHOTO } })
 }
 
-/** Holds one picture, drawn the first time it is asked for so start-up draws nothing. */
-private class DrawnPhotos : HashMap<String, ByteArray>() {
-    private val traybake by lazy { warmGradientJpeg() }
-
-    override fun get(key: String): ByteArray? = if (key == SAMPLE_TRAYBAKE_PHOTO) traybake else super.get(key)
-}
+/** Drawn the first time it is asked for so start-up draws nothing. */
+private val traybakePhoto: ByteArray by lazy { warmGradientJpeg() }
 
 private fun warmGradientJpeg(): ByteArray {
     val bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
