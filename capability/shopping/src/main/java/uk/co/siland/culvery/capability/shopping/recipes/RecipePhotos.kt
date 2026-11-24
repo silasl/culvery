@@ -26,6 +26,9 @@ const val RECIPE_PHOTO_RETRY_MS = 7 * 24 * 60 * 60_000L
 /** A page no reader could reach is asked for its photo again no sooner than this. */
 const val RECIPE_PHOTO_UNREACHED_MS = 60 * 60_000L
 
+/** A photo's page is read only while fewer than this many of the hour's reads are spent, so the rest are left for new recipes. */
+const val RECIPE_PHOTO_READS_PER_HOUR = 7
+
 private const val JPEG_QUALITY = 85
 
 /** The most pixels a decode may produce, so a long thin picture cannot exhaust memory. */

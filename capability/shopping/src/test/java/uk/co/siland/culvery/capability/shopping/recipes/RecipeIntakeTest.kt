@@ -872,19 +872,56 @@ class RecipeIntakeTest : ShoppingTestBase() {
     @Test
     fun photoReadsCountInTheTenAnHour() = runTest {
         val rig = connected()
-        val links = (1..RECIPE_READS_PER_HOUR + 2).map { "https://www.example.com/dish-$it" }
+        val waiting = (1..RECIPE_READS_PER_HOUR - RECIPE_PHOTO_READS_PER_HOUR + 1).map { "https://www.example.com/new-$it" }
+        val old = (1..RECIPE_PHOTO_READS_PER_HOUR).map { "https://www.example.com/old-$it" }
+        (waiting + old).forEach { rig.reader.pages[it] = found(beanStew) }
+        old.forEach { rig.provider.recipeFromAPhone("Bean stew", "$it\n\nButter beans (2 tins)") }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_PHOTO_READS_PER_HOUR)
+
+        waiting.forEach { rig.provider.recipeFromAPhone("", it) }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR)
+        assertThat(rig.onPhone().last().note).isEqualTo(waiting.last())
+    }
+
+    @Test
+    fun elevenRecipesDueAPhotoMakeSevenPageReadsInAPass() = runTest {
+        val rig = connected()
+        val links = (1..11).map { "https://www.example.com/dish-$it" }
         links.forEach { rig.reader.pages[it] = found(beanStew) }
         links.forEach { rig.provider.recipeFromAPhone("Bean stew", "$it\n\nButter beans (2 tins)") }
         advanceTimeBy(RECIPE_SETTLE_MS)
 
         rig.intake.check()
-        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR)
-        assertThat(rig.recipes.photosNow()).hasSize(RECIPE_READS_PER_HOUR)
+        assertThat(rig.reader.reads).isEqualTo(7)
+        assertThat(rig.recipes.photosNow()).hasSize(7)
 
         advanceTimeBy(HOUR_MS)
         rig.intake.check()
-        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR + 2)
-        assertThat(rig.recipes.photosNow()).hasSize(RECIPE_READS_PER_HOUR + 2)
+        assertThat(rig.reader.reads).isEqualTo(11)
+        assertThat(rig.recipes.photosNow()).hasSize(11)
+    }
+
+    @Test
+    fun aRecipeAddedWhilePhotosCatchUpIsReadInsideTheHour() = runTest {
+        val rig = connected()
+        val links = (1..11).map { "https://www.example.com/dish-$it" }
+        links.forEach { rig.reader.pages[it] = found(beanStew) }
+        links.forEach { rig.provider.recipeFromAPhone("Bean stew", "$it\n\nButter beans (2 tins)") }
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"))
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(8)
+        assertThat(rig.onPhone().last().title).isEqualTo("Lentil soup")
     }
 
     @Test

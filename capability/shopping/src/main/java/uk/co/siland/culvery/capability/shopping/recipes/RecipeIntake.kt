@@ -154,7 +154,7 @@ class RecipeIntake @Inject constructor(
             val photo = photos[task.id]
             if (photo != null && (photo.keptFor(link) || (photo.link == link && clock.within(photo.atMillis, RECIPE_PHOTO_RETRY_MS)))) continue
             if (clock.within(unreachedAt[task.id], RECIPE_PHOTO_UNREACHED_MS)) continue
-            if (!mayRead()) return
+            if (!mayRead(RECIPE_PHOTO_READS_PER_HOUR)) return
             val answer = readPage(link)
             // Unreached is not a miss: it is tried again after the hour.
             if (answer.unreachable) {
@@ -293,10 +293,11 @@ class RecipeIntake @Inject constructor(
         return PageAnswer(last, unreachable)
     }
 
-    private fun mayRead(): Boolean {
+    /** Whether fewer than [limit] pages were read in the last hour. */
+    private fun mayRead(limit: Int = RECIPE_READS_PER_HOUR): Boolean {
         val now = clock.nowMillis()
         while (readTimes.isNotEmpty() && now - readTimes.first() >= HOUR_MS) readTimes.removeFirst()
-        return readTimes.size < RECIPE_READS_PER_HOUR
+        return readTimes.size < limit
     }
 
     /** Whether Shopping still holds the pass's connection, checked before a call that writes where the recipes live. */
