@@ -1234,6 +1234,28 @@ Left by the final review and its re-review (2026-11-23), none blocking:
 - The shopping tests' JVM crashed twice in Java's JIT compiler (JDK 17.0.12, C2) during the build; unit tests only.
 - The Taming Twins starter file holds its link only: the site refused the fetch.
 
+## Plan 24b (Recipe photos): emulator and tablet (2026-11-24)
+
+- **Emulator (`culvery-5`, debug, sample household):** three cards, the traybake with its drawn picture, the other two with the bowl; the traybake opens; nothing cut off at font 1.3; after a restart the picture is there at once; the log holds `photos kept 1` and no name.
+- **Found on the emulator and fixed (82733550):** a card with a real photo was about 211 dp tall, not 108. The card's intrinsic height asked the picture for its own height; the screenshot tests' stand-in picture was too small to show it. The picture now adds nothing to the card's height, and a test with a 640×480 picture pins it.
+- **Tablet set-up:** the release from 82733550 on the SM-T510, installed with `-r` (mapping `culvery-notes/mappings/mapping-8273355.txt`). After the install Samsung's launcher was in front; Culvery was opened over adb and was in front but **not pinned** (`mLockTaskModeState=NONE`). To check at the tablet.
+- **The eleven recipes:** seven had photos within about a minute (four bbc.co.uk, two bbcgoodfood.com, tamingtwins.com); the two gousto.co.uk ones got theirs after the app was restarted. None sideways, none black-backed. The user: "looks great!"
+- **No photo:** the two theguardian.com recipes, `photo missed (PAGE)` each: the page refused the tablet or gave no recipe. Not tried again for a week.
+- **A new link from a phone (marionskitchen.com):** its card arrived at once and then sat on "Reading…" for over three minutes: the photo catch-up had used the hour's ten page reads. After a restart (which forgets the count) it was read and failed, `page failed (NO_RECIPE)`: "Couldn't read". So this site is unreadable by Plan 24's reader, and a photo arriving with a new card was not seen on the tablet.
+- **Restart:** the photos were on the cards within two seconds of opening Recipes.
+- **Log:** no crash, no recipe name. `photos kept` is an info line, so a release build doesn't show it.
+- **Not checked:** that no note changed at Google (the user to glance at one in Google Tasks).
+
+## From Plan 24b
+
+1. **Photo catch-up starves a new recipe.** After an install, or whenever several recipes are due a photo, the photo step can use all ten page reads and a new link waits up to an hour on "Reading…". Fix to consider: keep some of the hour's reads back for take-in (say photos may use seven).
+2. A "Couldn't read" card with a two-line name is four lines and a few dp taller than its neighbours, so its column sits a little lower than the others.
+3. The Guardian gives no photo (and marionskitchen.com no recipe): worth a look at what those pages send the tablet.
+4. A failed picture fetch waits the week, like a page with no picture; the reviewer suggested a day. An unreachable page backs off one hour, keyed by recipe, so a corrected link waits out the hour.
+5. EXIF rotation is ignored; none seen sideways so far.
+6. Left by the tidy pass: a shared picture decode in `core` for music, door and recipes; file clean-up driven from the photo rows in one place; a photo-fetch interface apart from the page reader.
+7. Small: `unreachedAt` entries are never pruned; a kept row whose file has gone shows the bowl until the link changes; the card's hairline is painted over by the photo at its left edge; a transparent PNG is kept on black; the list decodes each kept file each time it is drawn.
+
 ## To check when the tablet is next plugged in
 - **Lost taps (Plan 11a walk-through, 2026-10-26):** on the emulator, a tap on Shopping's "Stop using the sample list" and one on Settings' Close seemed to do nothing the first time. Settings' Close overlapped Tablet lock (Plan 15a's fault 3). 15b's shorter list should clear it; not re-checked at font 1.3. The emulator was slow; check whether it happens on the tablet before treating it as a fault.
 - **Doorbell missed (2026-10-21, about 13:10):** the Ring doorbell was pressed but the tablet showed no ring and no motion. Pull logcat for Culvery's Ring listener around that time (notification received? card shown? chime?), check the Ring app's notification settings and the Plan 5 notification shapes, and whether the parental restrictions on the tablet were active then (they already cut Hue and the calendar in the evenings). A later ring the same day (about 16:20) came through fine, so it is intermittent, not a broken listener; compare the two in logcat. A third, unexplained ring event at about 18:03 the same day: read it in logcat too (what notification arrived, and what the tablet did with it).
@@ -1308,3 +1330,15 @@ The open faults after the redesign phase. Details are in the plan sections above
     - P9: the camera hits a device error about every 10 minutes some afternoons and evenings, then stays closed for `CAMERA_RETRY_MS` (5 min); log the error code and retry sooner after a device error.
   - **Power findings still to rule on:** P3 (the hidden Home screen keeps drawing; measured small), P4 (no backoff when a device or the internet is down; a log line every 2 s), P5 (bins can miss a day after an overnight internet cut), P6 (Hue full read every 60 s with new TLS handshakes), P8 (the Home Assistant socket stays open around the clock).
   - **Security findings to rule on:** October's I1–I3 and M1–M12 re-checked, and N1–N13 new since 9990fee, ranked in the private report.
+- **A theme's playlist in place of Shuffle everything (the user, 2026-11-24):** "selected a theme playlist to replace the 'shuffle everything' button". Read as (mine, to confirm at the brainstorm): each seasonal theme can have a chosen Sonos playlist, and while that theme is on, the Music card's Shuffle everything button plays that playlist instead. Its own spec; no detail yet. Builds on Seasonal themes and Plan 21 (Christmas).
+- **A Tapo TD21 doorbell (the user, 2026-11-24, a question: "can we integrate that"):** checked on the web the same day, nothing tested on hardware.
+  - **The ring and motion:** yes, the way Ring works today: the Tapo app on the tablet, a second door provider reading its notifications. The TD21 has no public or local API for the button press (TP-Link: "the Tapo API is not open to the public"); the Home Assistant Tapo integration lists an unconfirmed UDP 20005 broadcast.
+  - **A picture with the ring:** unknown until a real Tapo notification is captured on the tablet (Check notifications in Settings › Door does this). Tapo's rich notifications with a snapshot have needed Tapo Care on other models.
+  - **Live video on the wall:** no. The TD21 is battery-powered and Tapo keeps RTSP and ONVIF off its battery models; the wired TD25 got RTSP when hard-wired.
+  - **To do before buying or building:** install the Tapo app on the tablet, capture a ring and a motion notice, and see what they carry. Its own spec if it goes ahead.
+  - **Checked further (2026-11-24, web only):** on Tapo's other doorbells (D205, D130) a notification carries a snapshot only with a paid Tapo Care plan; nothing found for the TD21 itself, so assume the same. A Tapo hub (H200 or H500; TP-Link lists the TD21 as compatible) with Home Assistant's unofficial Tapo: Cameras Control integration is the other route: users report a D230 found through the hub and a live stream through go2rtc, with the hub dropping offline every few days and the battery draining fast; the press event through the hub is unconfirmed. Culvery would then read the door from Home Assistant, a new door provider, as "Ring through Home Assistant" above would.
+- **A Reolink battery doorbell through Home Assistant (the user, 2026-11-24: no wiring at the door, and "I really want to avoid going back to Ring"):** checked on the web the same day, nothing tested on hardware.
+  - Home Assistant's official Reolink integration lists the Battery Video Doorbell (2nd Gen) as working with a direct link, and the first Video Doorbell (Battery) through a Reolink Home Hub, Home Hub Mini or Home Hub Pro. It has a Visitor sensor for the press, pushed (webhook when direct, TCP push through a hub), polled every 60 s as a fallback.
+  - A stream or a snapshot wakes the doorbell and uses battery; the docs warn against a stream on a wall panel that is always on. So: a snapshot at the ring, live video only when someone opens it, never a standing stream.
+  - Culvery's side: a door provider that reads the Visitor sensor and asks for one snapshot from Home Assistant, in place of reading notifications. Its own spec. Supersedes the Tapo TD21 idea unless the user says otherwise.
+  - Unknown until tried: how long the press takes to reach Home Assistant, how long a snapshot takes from a sleeping doorbell, and battery life with a snapshot per ring.
