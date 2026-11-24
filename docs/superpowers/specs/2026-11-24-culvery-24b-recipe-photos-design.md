@@ -67,3 +67,21 @@ The user handed the how to the builder; 1 is my pick.
 - The photo's exact size and JPEG quality, and the card's exact measures within `ShoppingDimens`.
 - The table's shape and the file names.
 - Whether the photo-only page read shares the reader's call or gets its own.
+
+## 10. Added after the tablet walk-through (2026-11-24)
+
+The user, after the walk-through: "do both fixes before merging and maybe add some sort of icon to questionably scraped recipes to show they might be unreliable, perhaps that can be confirmed by the user once the recipe has been checked and edited if needs be".
+
+### 10.1 Photos leave page reads for new recipes
+On the tablet the photo catch-up used the hour's ten page reads and a new link sat on "Reading…". The photo step reads a page only while fewer than seven of the hour's ten reads are spent, so three are always left for recipes waiting to be read. (My call on seven.)
+
+### 10.2 A page with a recipe but no ingredient data
+Some sites (marionskitchen.com) declare a recipe in their data with a name and a picture and no ingredients; the ingredients are only in the page's text. When a page's recipe data has a name and no ingredients, the reader takes the list under the page's "Ingredients" heading: the first list after a heading whose whole text is "Ingredients" (any case, a colon allowed), before the next heading. It needs 2 to 60 lines, each at most 200 characters; otherwise the page is still "Couldn't read". Such a recipe is **guessed**. A page with no recipe data at all is not guessed at.
+
+### 10.3 "Not checked"
+- A guessed recipe is taken in as any other, and the tablet remembers it is not checked (a table in `shopping.db`, by recipe and link; a migration). Nothing about it is written to the note: Plan 24 §5.1 stands.
+- **On its card:** a warning-toned mark and "Not checked" before the details ("Not checked · 15 to buy"), in `warn` if the house has that colour, else `mute`; TalkBack reads it.
+- **On the recipe's screen:** a line, "Read from the page's text, so it may be wrong. Check it against the recipe; change it in {service} if it's wrong.", and a button, **Mark as checked**. Tapping it clears the mark on the tablet and the line goes; a toast says "Marked as checked". No PIN.
+- Editing stays where it is: the note, in the list's own app.
+- The mark goes with the recipe, with a changed link, and when Shopping is stopped or reconnected (then the recipe counts as checked: the tablet has nothing else to go on; accepted).
+- Approaches: (1) remembered on the tablet (chosen); (2) a line in the note that the user deletes, which survives a reconnect and shows on the phone but has the wall writing to a note with ingredients, which Plan 24 forbids.
