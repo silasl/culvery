@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -350,10 +352,54 @@ class RecipesTest {
         assertThat(exists("recipes_make_list")).isFalse()
     }
 
+    private fun card(id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null, photo: File? = null) =
+        RecipeRow(id, title, status, serves, toBuy, site, photo)
+
+    private fun showList(rows: List<RecipeRow>, onOpen: (RecipeRow) -> Unit = {}, source: RecipePhotoSource = RecipePhotoSource { null }) {
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                CompositionLocalProvider(LocalRecipePhotoSource provides source) {
+                    Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, onOpen, {}, {}) }
+                }
+            }
+        }
+    }
+
     @Test
-    fun aRecipeThatCouldNotBeReadSaysSoInTheList() {
+    fun aCardOpensItsRecipe() {
+        val opened = mutableListOf<String>()
+        showList(listOf(card("r1", "Fish pie"), card("r2", "Flapjack")), onOpen = { opened += it.id })
+
+        compose.onNodeWithTag("recipe_row_1").performClick()
+
+        assertThat(opened).containsExactly("r2")
+    }
+
+    @Test
+    fun aMissingFileDrawsTheBowl() {
+        val source = RecipePhotoSource { file -> if (file.name == "gone") null else ImageBitmap(8, 8) }
+        showList(listOf(card("r1", "Fish pie", photo = File("gone")), card("r2", "Flapjack", photo = File("here"))), source = source)
+
+        // The card merges its parts into one node, so the picture is found in the unmerged tree.
+        fun drawn(index: Int) = compose.onAllNodes(hasTestTag("recipe_photo_$index"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        compose.waitFor { drawn(1) }
+        assertThat(drawn(0)).isFalse()
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Fish pie")
+    }
+
+    @Test
+    fun talkBackReadsNameThenDetails() {
+        showList(listOf(card("r1", "Bean stew", serves = "Serves 4", toBuy = 2, site = "example.com"), card("r2", "Lentil soup", site = "example.com")))
+
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Bean stew", "Serves 4 · 2 to buy")
+        compose.onNodeWithTag("recipe_row_1").assertTextEquals("Lentil soup")
+        compose.onNodeWithTag("recipe_row_0").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+    }
+
+    @Test
+    fun anUnreadableCardReadsCouldntRead() {
         var danger = Color.Unspecified
-        val rows = listOf(RecipeRow("r1", "Fish pie", RecipeStatus.UNREADABLE), RecipeRow("r2", "Flapjack", RecipeStatus.CANT_REACH))
+        val rows = listOf(card("r1", "Fish pie", RecipeStatus.UNREADABLE, site = "example.com"), card("r2", "Flapjack", RecipeStatus.CANT_REACH, site = "example.com"))
         compose.setContent {
             CulveryTheme(dark = true) {
                 danger = Culvery.colors.danger
@@ -361,7 +407,7 @@ class RecipesTest {
             }
         }
 
-        // TalkBack reads the name, then the words; the mark adds nothing.
+        // TalkBack reads the name, then the words; the mark and the site add nothing.
         compose.onNodeWithTag("recipe_row_0").assertTextEquals("Fish pie", "Couldn’t read")
         compose.onNodeWithTag("recipe_row_1").assertTextEquals("Flapjack", "Can’t reach")
         for (words in listOf("Couldn’t read", "Can’t reach")) {

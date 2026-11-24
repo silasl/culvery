@@ -32,7 +32,7 @@ class RecipesViewTest : ShoppingTestBase() {
         rig.connect()
         val actions = rig.actions()
         val shopping = ShoppingView(rig.store, actions, setOf(rig.provider), backgroundScope)
-        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping), actions)
+        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles), actions)
     }
 
     private suspend fun ShoppingRig.onTheList(vararg texts: String) =
@@ -140,5 +140,54 @@ class RecipesViewTest : ShoppingTestBase() {
         w.rig.recipes.saveRead(emptyList())
 
         assertThat(w.view.detail("r1").first()).isNull()
+    }
+
+    private val link = "https://www.example.com/bean-stew"
+
+    @Test
+    fun aRowCarriesItsDetails() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nServes 4\n\nButter beans (2 tins)\nLeeks (2)\n\nCupboard:\nOlive oil")))
+
+        val row = w.view.state.first { it.rows.size == 1 }.rows.single()
+
+        assertThat(row.serves).isEqualTo("Serves 4")
+        assertThat(row.toBuy).isEqualTo(2)
+        assertThat(row.site).isEqualTo("example.com")
+    }
+
+    @Test
+    fun aRowsPhotoIsItsFileOnlyWhenKept() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)"), task("r2", "Lentil soup", "$link-2\nLentils (1 bag)")))
+        w.rig.recipes.putPhoto("r1", link, kept = true, atMillis = 5)
+        w.rig.recipes.putPhoto("r2", "$link-2", kept = false, atMillis = 5)
+
+        val rows = w.view.state.first { it.rows.size == 2 && it.rows[0].photo != null }.rows
+
+        assertThat(rows[0].photo).isEqualTo(w.rig.photoFiles.file("r1"))
+        assertThat(rows[1].photo).isNull()
+        assertThat(rows.toString()).doesNotContain("photo")
+    }
+
+    @Test
+    fun aRowWhoseLinkChangedHasNoPhoto() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)")))
+        w.rig.recipes.putPhoto("r1", "https://www.example.com/old-link", kept = true, atMillis = 5)
+
+        assertThat(w.view.state.first { it.rows.size == 1 }.rows.single().photo).isNull()
+    }
+
+    @Test
+    fun aTypedRecipeHasNoSite() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")))
+
+        val row = w.view.state.first { it.rows.size == 1 }.rows.single()
+
+        assertThat(row.site).isNull()
+        assertThat(row.serves).isNull()
+        assertThat(row.toBuy).isEqualTo(1)
     }
 }

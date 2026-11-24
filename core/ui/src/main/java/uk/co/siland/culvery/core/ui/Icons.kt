@@ -88,6 +88,7 @@ object Icons {
     const val SHOPPING_CART = "shopping_cart"
     const val SHUFFLE = "shuffle"
     const val SKIP_NEXT = "skip_next"
+    const val SOUP_KITCHEN = "soup_kitchen"
     const val SPEAKER = "speaker"
     const val SPORTS_ESPORTS = "sports_esports"
     const val SPORTS_MARTIAL_ARTS = "sports_martial_arts"

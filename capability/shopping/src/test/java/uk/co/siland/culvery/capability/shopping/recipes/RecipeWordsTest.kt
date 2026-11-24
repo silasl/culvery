@@ -24,4 +24,13 @@ class RecipeWordsTest {
     fun recipesHint() {
         assertThat(recipesHint("Google Tasks")).isEqualTo("Add a recipe from your phone: put its link in the Recipes list in Google Tasks.")
     }
+
+    @Test
+    fun recipeDetails() {
+        assertThat(recipeDetails("Serves 6", 9)).isEqualTo("Serves 6 · 9 to buy")
+        assertThat(recipeDetails(null, 9)).isEqualTo("9 to buy")
+        assertThat(recipeDetails("Serves 6", 0)).isEqualTo("Serves 6")
+        assertThat(recipeDetails(null, 0)).isNull()
+        assertThat(recipeDetails(null, 1)).isEqualTo("1 to buy")
+    }
 }

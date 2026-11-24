@@ -1,5 +1,6 @@
 package uk.co.siland.culvery.capability.shopping.recipes
 
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +12,16 @@ import uk.co.siland.culvery.core.plugin.textKey
 
 enum class RecipeStatus { READY, READING, UNREADABLE, CANT_REACH, EMPTY }
 
-data class RecipeRow(val id: String, val title: String, val status: RecipeStatus) {
+/** A card on the list: [serves] is the note's Serves line, [toBuy] the lines to buy, [photo] the kept picture's file when there is one. */
+data class RecipeRow(
+    val id: String,
+    val title: String,
+    val status: RecipeStatus,
+    val serves: String?,
+    val toBuy: Int,
+    val site: String?,
+    val photo: File?,
+) {
     override fun toString() = "RecipeRow(id=$id, status=$status)"
 }
 
@@ -44,12 +54,17 @@ class RecipesView @Inject constructor(
     private val recipes: RecipeStore,
     private val intake: RecipeIntake,
     private val shopping: ShoppingView,
+    private val photoFiles: RecipePhotoFiles,
 ) {
-    val state: Flow<RecipesState> = combine(recipes.recipes, recipes.failures, intake.reading, recipes.listGone) { tasks, failures, reading, gone ->
+    val state: Flow<RecipesState> = combine(recipes.recipes, recipes.failures, intake.reading, recipes.listGone, recipes.photos) { tasks, failures, reading, gone, photos ->
         RecipesState(
             tasks.map { task ->
                 val note = parseNote(task.title, task.note)
-                RecipeRow(task.id, titleOf(task, note), statusOf(task.id, note, failures[task.id], reading))
+                val kept = photos[task.id]?.let { it.kept && it.link == note.link } == true
+                RecipeRow(
+                    task.id, titleOf(task, note), statusOf(task.id, note, failures[task.id], reading),
+                    serves = note.serves, toBuy = note.toBuy().size, site = note.site(), photo = if (kept) photoFiles.file(task.id) else null,
+                )
             },
             gone,
         )
@@ -59,14 +74,14 @@ class RecipesView @Inject constructor(
     fun detail(id: String): Flow<RecipeDetail?> = combine(recipes.recipes, recipes.failures, intake.reading, openKeys) { tasks, failures, reading, open ->
         val task = tasks.firstOrNull { it.id == id } ?: return@combine null
         val note = parseNote(task.title, task.note)
-        val (cupboard, toBuy) = note.ingredients.partition { it.cupboard }
+        val cupboard = note.ingredients.filter { it.cupboard }
         RecipeDetail(
             id = task.id,
             title = titleOf(task, note),
             serves = note.serves,
-            site = note.link?.let(::siteOf),
+            site = note.site(),
             status = statusOf(task.id, note, failures[task.id], reading),
-            toBuy = toBuy.map { it.lineFor(open) },
+            toBuy = note.toBuy().map { it.lineFor(open) },
             cupboard = cupboard.map { it.lineFor(open) },
         )
     }.distinctUntilChanged()
@@ -77,6 +92,10 @@ class RecipesView @Inject constructor(
         .distinctUntilChanged()
 }
 
+private fun RecipeNote.toBuy() = ingredients.filter { !it.cupboard }
+
+private fun RecipeNote.site() = link?.let(::siteOf)
+
 private fun Ingredient.lineFor(open: Set<String>): RecipeLine {
     val key = textKey(name)
     return RecipeLine(name, amount, key in open, key)
@@ -85,7 +104,7 @@ private fun Ingredient.lineFor(open: Set<String>): RecipeLine {
 /** The task's title, or its link's site when the title is blank or is the link. */
 private fun titleOf(task: RecipeTask, note: RecipeNote): String {
     val typed = task.title.trim()
-    return if (isBlankOrLink(typed)) note.link?.let(::siteOf) ?: typed else typed
+    return if (isBlankOrLink(typed)) note.site() ?: typed else typed
 }
 
 private fun statusOf(id: String, note: RecipeNote, failure: RecipeFailure?, reading: Set<String>): RecipeStatus = when {

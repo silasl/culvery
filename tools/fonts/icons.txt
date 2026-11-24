@@ -83,6 +83,7 @@ settings
 shopping_cart
 shuffle
 skip_next
+soup_kitchen
 speaker
 sports_esports
 sports_martial_arts

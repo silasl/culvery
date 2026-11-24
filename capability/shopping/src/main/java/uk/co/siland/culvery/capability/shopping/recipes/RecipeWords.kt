@@ -16,6 +16,9 @@ const val MAKE_RECIPES_LIST = "Make a new Recipes list"
 const val READING = "Reading…"
 const val COULDNT_READ = "Couldn’t read"
 const val CANT_REACH = "Can’t reach"
+/** A card's details line: the note's Serves line and how many lines are to buy; null when neither. */
+fun recipeDetails(serves: String?, toBuy: Int): String? = listOfNotNull(serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
+
 const val TO_BUY = "To buy"
 const val TO_BUY_HINT = "tap to leave one off"
 const val CUPBOARD = "Cupboard and optional"

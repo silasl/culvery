@@ -4,11 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,22 +58,34 @@ class RecipesScreenshotTest {
         )
     }
 
-    private fun list(name: String, dark: Boolean, state: RecipesState) = snap(name, dark) {
-        RecipesList(state, SERVICE, onOpen = {}, onMakeList = {}, onClose = {})
+    /** Flat colours by file name; a name it doesn't know is a file that can't be drawn. */
+    private val pictures = RecipePhotoSource { file ->
+        val colour = mapOf("green" to Color(0xFF6B8F4E), "orange" to Color(0xFFD9893B), "red" to Color(0xFFB5483A))[file.name] ?: return@RecipePhotoSource null
+        ImageBitmap(64, 64).also { Canvas(it).drawRect(Rect(0f, 0f, 64f, 64f), Paint().apply { this.color = colour }) }
     }
 
-    private val few = RecipesState(
-        listOf(
-            RecipeRow("r1", "Easy chilli con carne", RecipeStatus.READY),
-            RecipeRow("r2", "Bean stew", RecipeStatus.READY),
-            RecipeRow("r3", "example.com", RecipeStatus.READING),
-            RecipeRow("r4", "Fish pie", RecipeStatus.UNREADABLE),
-            RecipeRow("r5", "Lentil soup", RecipeStatus.READY),
-            RecipeRow("r6", "Flapjack", RecipeStatus.CANT_REACH),
-            RecipeRow("r7", "Cheese on toast", RecipeStatus.EMPTY),
-        ),
-        listGone = false,
+    private fun list(name: String, dark: Boolean, state: RecipesState, fontScale: Float = 1f) = snap(name, dark, fontScale) {
+        CompositionLocalProvider(LocalRecipePhotoSource provides pictures) {
+            RecipesList(state, SERVICE, onOpen = {}, onMakeList = {}, onClose = {})
+        }
+    }
+
+    private fun card(id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null, photo: String? = null) =
+        RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File))
+
+    private val cards = listOf(
+        card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green"),
+        card("r2", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com"),
+        card("r3", "Cheese on toast", toBuy = 3),
+        card("r4", "example.com", RecipeStatus.READING, site = "example.com"),
+        card("r5", "Fish pie", RecipeStatus.UNREADABLE, site = "example.com", photo = "orange"),
+        card("r6", "Slow cooked lamb shoulder with garlic and rosemary", serves = "Serves 8", toBuy = 12, site = "example.com", photo = "red"),
+        card("r7", "Flapjack", RecipeStatus.CANT_REACH, site = "example.com"),
+        card("r8", "One pot spiced chickpea, sweet potato and spinach stew with coconut and lime", serves = "Serves 4", toBuy = 1, site = "example.com", photo = "missing"),
+        card("r9", "Lentil soup", serves = "Serves 2", site = "example.com", photo = "green"),
     )
+
+    private val few = RecipesState(cards, listGone = false)
 
     private fun line(name: String, amount: String, onList: Boolean = false) = RecipeLine(name, amount, onList, textKey(name))
 
@@ -112,8 +131,12 @@ class RecipesScreenshotTest {
     @Test fun addCardRecipesLight() = addCard(false)
     @Test fun recipesEmptyDark() = list("recipes_empty", true, RecipesState(emptyList(), listGone = false))
     @Test fun recipesEmptyLight() = list("recipes_empty", false, RecipesState(emptyList(), listGone = false))
-    @Test fun recipesFewDark() = list("recipes_few", true, few)
-    @Test fun recipesFewLight() = list("recipes_few", false, few)
+    @Test fun cardsDark() = list("recipe_cards", true, few)
+    @Test fun cardsLight() = list("recipe_cards", false, few)
+    @Test fun cardsAtFont13Dark() = list("recipe_cards_font13", true, few, fontScale = 1.3f)
+    @Test fun cardsAtFont13Light() = list("recipe_cards_font13", false, few, fontScale = 1.3f)
+    @Test fun oneCardDark() = list("recipe_card_one", true, RecipesState(few.rows.take(1), listGone = false))
+    @Test fun oneCardLight() = list("recipe_card_one", false, RecipesState(few.rows.take(1), listGone = false))
     @Test fun recipesGoneDark() = list("recipes_gone", true, few.copy(listGone = true))
     @Test fun recipesGoneLight() = list("recipes_gone", false, few.copy(listGone = true))
     @Test fun recipeShortDark() = recipe("recipe_short", true, chilli)

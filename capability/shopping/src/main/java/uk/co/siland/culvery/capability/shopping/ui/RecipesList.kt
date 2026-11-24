@@ -1,26 +1,42 @@
 package uk.co.siland.culvery.capability.shopping.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import uk.co.siland.culvery.capability.shopping.recipes.CANT_REACH
 import uk.co.siland.culvery.capability.shopping.recipes.CLOSE
 import uk.co.siland.culvery.capability.shopping.recipes.COULDNT_READ
@@ -31,6 +47,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.RecipeRow
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStatus
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesState
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
+import uk.co.siland.culvery.capability.shopping.recipes.recipeDetails
 import uk.co.siland.culvery.capability.shopping.recipes.recipesEmpty
 import uk.co.siland.culvery.capability.shopping.recipes.recipesHint
 import uk.co.siland.culvery.capability.shopping.recipes.recipesListGone
@@ -73,46 +90,108 @@ internal fun RecipesList(state: RecipesState, service: String, onOpen: (RecipeRo
                 HhButton(MAKE_RECIPES_LIST, onMakeList, Modifier.testTag("recipes_make_list"), tone = ButtonTone.Primary, on = ButtonSurface.Bg)
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().clip(card()).background(c.surf)) {
-            if (state.rows.isEmpty()) {
+        if (state.rows.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().clip(card()).background(c.surf)) {
                 Text(
                     recipesEmpty(service), style = HhType.body, color = c.mute,
                     modifier = Modifier.padding(ShoppingDimens.cardPaddingH, ShoppingDimens.cardPaddingV).testTag("recipes_empty"),
                 )
             }
-            DownThenAcross(
-                state.rows,
-                keyOf = { it.id },
-                modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(ShoppingDimens.cardPaddingH, ShoppingDimens.cardPaddingV),
-            ) { index, row -> RecipeListRow(row, "recipe_row_$index") { onOpen(row) } }
-            if (scroll.canScrollForward) HhBottomFade(c.surf, ShoppingDimens.listFade, Modifier.align(Alignment.BottomCenter))
+        } else {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                DownThenAcross(
+                    state.rows,
+                    keyOf = { it.id },
+                    modifier = Modifier.fillMaxSize().verticalScroll(scroll),
+                ) { index, row -> RecipeCard(row, index, "recipe_row_$index") { onOpen(row) } }
+                if (scroll.canScrollForward) HhBottomFade(c.bg, ShoppingDimens.listFade, Modifier.align(Alignment.BottomCenter))
+            }
         }
     }
 }
 
 @Composable
-private fun RecipeListRow(row: RecipeRow, tag: String, onOpen: () -> Unit) {
+private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Unit) {
     val c = Culvery.colors
-    val style = HhType.body.copy(fontSize = ShoppingDimens.itemName)
+    val shape = RoundedCornerShape(ShoppingDimens.recipeCardRadius)
+    val side = ShoppingDimens.recipeCardHeight
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ShoppingDimens.circleGap),
         modifier = Modifier
+            .padding(bottom = ShoppingDimens.recipeCardGap)
             .fillMaxWidth()
-            .height(ShoppingDimens.itemHeight)
-            .clip(RoundedCornerShape(ShoppingDimens.itemRadius))
+            .heightIn(min = side)
+            .clip(shape)
+            .background(c.surf)
+            .border(1.dp, c.border, shape)
             .testTag(tag)
             .hhClickable(onOpen),
     ) {
-        Text(row.title, style = style, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        when (row.status) {
-            RecipeStatus.READING -> Text(READING, style = style, color = c.mute, maxLines = 1)
-            RecipeStatus.UNREADABLE, RecipeStatus.CANT_REACH -> {
-                HhIcon(Icons.WARNING, size = ShoppingDimens.warning, tint = c.danger)
-                val words = if (row.status == RecipeStatus.UNREADABLE) COULDNT_READ else CANT_REACH
-                Text(words, style = style, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RecipePhoto(row.photo, index, Modifier.size(side))
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = side)
+                .padding(horizontal = ShoppingDimens.recipeWordsPaddingH, vertical = ShoppingDimens.recipeWordsPaddingV),
+        ) {
+            Text(
+                row.title, style = HhType.body.copy(fontSize = ShoppingDimens.recipeName, fontWeight = FontWeight.W600), color = c.ink,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            when (row.status) {
+                RecipeStatus.READING -> Text(READING, style = HhType.secondary, color = c.mute, maxLines = 1)
+                RecipeStatus.UNREADABLE, RecipeStatus.CANT_REACH -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    HhIcon(Icons.WARNING, size = ShoppingDimens.warning, tint = c.danger)
+                    val words = if (row.status == RecipeStatus.UNREADABLE) COULDNT_READ else CANT_REACH
+                    Text(words, style = HhType.secondary, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+                }
+                RecipeStatus.READY, RecipeStatus.EMPTY ->
+                    recipeDetails(row.serves, row.toBuy)?.let { Text(it, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            RecipeStatus.READY, RecipeStatus.EMPTY -> Unit
+            // The site is for the eye; TalkBack reads the name and the details.
+            row.site?.let {
+                Text(
+                    it, style = HhType.label.copy(fontWeight = FontWeight.W400), color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+        }
+    }
+}
+
+/** The recipe's kept picture, or a bowl on `surf2` when it has none or its file can't be drawn. Decorative: the name says which. */
+@Composable
+private fun RecipePhoto(file: File?, index: Int, modifier: Modifier) {
+    val c = Culvery.colors
+    val source = LocalRecipePhotoSource.current
+    val image by produceState<ImageBitmap?>(null, file, source) { value = file?.let { source.load(it) } }
+    Box(contentAlignment = Alignment.Center, modifier = modifier.background(c.surf2)) {
+        val shown = image
+        if (shown != null) {
+            Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().testTag("recipe_photo_$index"))
+        } else {
+            HhIcon(Icons.SOUP_KITCHEN, size = ShoppingDimens.recipeBowl, tint = c.mute)
+        }
+    }
+}
+
+/** Where the list gets a card's picture; a test supplies its own. */
+internal fun interface RecipePhotoSource {
+    suspend fun load(file: File): ImageBitmap?
+}
+
+internal val LocalRecipePhotoSource = staticCompositionLocalOf<RecipePhotoSource> { FileRecipePhotos }
+
+/** Decoded off the main thread each time a card is drawn (no cache); null when the file is missing or isn't a picture. */
+private val FileRecipePhotos = RecipePhotoSource { file ->
+    withContext(Dispatchers.IO) {
+        try {
+            val bytes = file.readBytes()
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (e: IOException) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
         }
     }
 }
