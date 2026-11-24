@@ -190,4 +190,16 @@ class RecipesViewTest : ShoppingTestBase() {
         assertThat(row.serves).isNull()
         assertThat(row.toBuy).isEqualTo(1)
     }
+
+    @Test
+    fun aRecipeNamedByItsSiteHasNoSiteLine() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "$link", ""), task("r2", "Bean stew", link)))
+
+        val rows = w.view.state.first { it.rows.size == 2 }.rows
+
+        assertThat(rows[0].title).isEqualTo("example.com")
+        assertThat(rows[0].site).isNull()
+        assertThat(rows[1].site).isEqualTo("example.com")
+    }
 }

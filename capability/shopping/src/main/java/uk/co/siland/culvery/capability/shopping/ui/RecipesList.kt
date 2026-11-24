@@ -7,12 +7,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -119,14 +122,14 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
         modifier = Modifier
             .padding(bottom = ShoppingDimens.recipeCardGap)
             .fillMaxWidth()
-            .heightIn(min = side)
+            .height(IntrinsicSize.Min)
             .clip(shape)
             .background(c.surf)
             .border(1.dp, c.border, shape)
             .testTag(tag)
             .hhClickable(onOpen),
     ) {
-        RecipePhoto(row.photo, index, Modifier.size(side))
+        RecipePhoto(row.photo, index, Modifier.width(side).fillMaxHeight())
         Column(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
@@ -159,7 +162,7 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
     }
 }
 
-/** The recipe's kept picture, or a bowl on `surf2` when it has none or its file can't be drawn. Decorative: the name says which. */
+/** The recipe's kept picture cropped to fill the card's height, or a bowl on `surf2` when it has none or its file can't be drawn. Decorative: the name says which. */
 @Composable
 private fun RecipePhoto(file: File?, index: Int, modifier: Modifier) {
     val c = Culvery.colors

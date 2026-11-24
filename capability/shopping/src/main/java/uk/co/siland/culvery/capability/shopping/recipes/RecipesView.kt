@@ -61,9 +61,11 @@ class RecipesView @Inject constructor(
             tasks.map { task ->
                 val note = parseNote(task.title, task.note)
                 val kept = photos[task.id]?.let { it.kept && it.link == note.link } == true
+                val title = titleOf(task, note)
                 RecipeRow(
-                    task.id, titleOf(task, note), statusOf(task.id, note, failures[task.id], reading),
-                    serves = note.serves, toBuy = note.toBuy().size, site = note.site(), photo = if (kept) photoFiles.file(task.id) else null,
+                    task.id, title, statusOf(task.id, note, failures[task.id], reading),
+                    serves = note.serves, toBuy = note.toBuy().size, site = note.site()?.takeIf { it != title },
+                    photo = if (kept) photoFiles.file(task.id) else null,
                 )
             },
             gone,

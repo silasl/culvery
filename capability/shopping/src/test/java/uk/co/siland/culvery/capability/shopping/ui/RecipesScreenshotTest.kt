@@ -77,7 +77,7 @@ class RecipesScreenshotTest {
         card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green"),
         card("r2", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com"),
         card("r3", "Cheese on toast", toBuy = 3),
-        card("r4", "example.com", RecipeStatus.READING, site = "example.com"),
+        card("r4", "example.com", RecipeStatus.READING),
         card("r5", "Fish pie", RecipeStatus.UNREADABLE, site = "example.com", photo = "orange"),
         card("r6", "Slow cooked lamb shoulder with garlic and rosemary", serves = "Serves 8", toBuy = 12, site = "example.com", photo = "red"),
         card("r7", "Flapjack", RecipeStatus.CANT_REACH, site = "example.com"),
