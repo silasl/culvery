@@ -64,7 +64,7 @@
   suspend fun restoreCooking(row: Cooking)    // puts it back only if the recipe is still in the list and no row is there
   ```
 
-- [ ] **Step 1: Failing tests.** In `RecipeStoreTest`: `cookKeepsWhatARecipeNeeds`, `cookAgainAddsToWhatItNeedsAndKeepsWhenItJoined`, `cookForAChangedLinkStartsAgain`, `cookedRemovesAndReturnsTheRow`, `restorePutsTheRowBack`, `restoreDoesNothingWhenTheRecipeIsGone`, `restoreDoesNothingWhenItIsCookingAgain`, `aRecipeGoneFromTheListStopsCooking` (via `saveRead`), `cookingIsOldestFirst`. In `ShoppingStoreTest`: `stoppingClearsCooking`. In `ShoppingMigrationTest`: `migrates4To5KeepingPhotosAndMarks` (a `recipe_photo` row and a `recipe_unchecked` row survive; `recipe_cooking` exists and is empty), and extend the all-migrations test to 5.
+- [ ] **Step 1: Failing tests.** In `RecipeStoreTest`: `cookKeepsWhatARecipeNeeds`, `cookAgainAddsToWhatItNeedsAndKeepsWhenItJoined`, `cookForAChangedLinkStartsAgain`, `cookedRemovesAndReturnsTheRow`, `restorePutsTheRowBack`, `restoreDoesNothingWhenTheRecipeIsGone`, `restoreDoesNothingWhenItIsCookingAgain`, `aRecipeGoneFromTheListStopsCooking` (via `saveRead`), `cookingIsOldestFirst`. In `ShoppingStoreTest`: `stoppingClearsCooking`. In `ShoppingMigrationTest`: `migrates4To5AddsTheCookingTableAndKeepsThePhotosAndMarks` (a `recipe_photo` row and a `recipe_unchecked` row survive; `recipe_cooking` exists and is empty), and extend the all-migrations test to 5.
 - [ ] **Step 2: Run them; expect compile failures.**
 - [ ] **Step 3: Implement.** `RecipeCookingEntity(@PrimaryKey id: String, link: String?, joinedAtMillis: Long, keys: String)` on table `recipe_cooking`, `toString` with id only; DAO queries (flow ordered by `joinedAtMillis, id`; get; put with REPLACE; delete; delete all; delete where id not in `recipe`); database version 5; `SHOPPING_MIGRATION_4_5` whose SQL matches the generated `5.json` exactly, added to `ALL_MIGRATIONS`; `saveRead` drops cooking rows of gone recipes; `clearReadAndQueue` deletes all. `cook`, `cooked` and `restoreCooking` each run in one transaction.
 - [ ] **Step 4: Run the module's tests; expect pass.** `./gradlew :capability:shopping:testDebugUnitTest`
@@ -94,7 +94,7 @@
   /** A cooking card's state line. */
   fun cookingDetails(stillToBuy: Int, unchecked: Boolean): String
   ```
-- `RecipesState.rows` order: cooking rows first, oldest joined first, then the rest in list order. `RecipesView` needs a clock for `cook`: inject the `Clock` type `ShoppingActions` already uses.
+- `RecipesState.rows` order: cooking rows first, oldest joined first, then the rest in list order. `RecipesView` needs a clock for `cook`: inject `WallClock` (`core.plugin`), as `ShoppingActions` does.
 
 - [ ] **Step 1: Failing tests.** `RecipeWordsTest`: `cookingDetails(3,false) == "3 still to buy"`, `(1,false) == "1 still to buy"`, `(0,false) == "Ready to cook"`, `(3,true) == "Not checked · 3 still to buy"`, `(0,true) == "Not checked · Ready to cook"`. `RecipesViewTest`: `aCookingRowCountsItsNeededItemsOpenOnTheList`, `aSharedItemCountsForBothRecipesAndTickingItDropsBoth`, `anItemDeletedNoLongerCounts`, `aSameNamedItemPutBackCountsAgain`, `cookingRowsComeFirstOldestFirst`, `aRecipeWhoseLinkChangedIsNotCooking`, `aTypedRecipeCanCook` (link null), `cookedThenRestoreBringsItBack`, `restoreAfterTheRecipeWentDoesNothing`, `theDetailSaysWhetherItIsCooking`, `aRowNotCookingHasNoCount`.
 - [ ] **Step 2: Run; expect failures.**
