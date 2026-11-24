@@ -37,5 +37,15 @@ val SHOPPING_MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** v5 (Plan 25): the recipes the house is cooking. The SQL must match schemas/…/5.json exactly. */
+val SHOPPING_MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `recipe_cooking` (`id` TEXT NOT NULL, `link` TEXT, `joinedAtMillis` INTEGER NOT NULL, " +
+                "`keys` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 /** Every migration, oldest first: the database builder and the tests add these. */
-val ALL_MIGRATIONS = arrayOf(SHOPPING_MIGRATION_1_2, SHOPPING_MIGRATION_2_3, SHOPPING_MIGRATION_3_4)
+val ALL_MIGRATIONS = arrayOf(SHOPPING_MIGRATION_1_2, SHOPPING_MIGRATION_2_3, SHOPPING_MIGRATION_3_4, SHOPPING_MIGRATION_4_5)

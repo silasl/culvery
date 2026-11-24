@@ -17,6 +17,7 @@ import uk.co.siland.culvery.capability.shopping.db.LearnedEntity
 import uk.co.siland.culvery.capability.shopping.db.QueuedEntity
 import uk.co.siland.culvery.capability.shopping.db.SeenEntity
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.plugin.Connection
 
 /** 10 §4.5: the connection, the last read, the queue, and what is learned. */
@@ -178,6 +179,17 @@ class ShoppingStoreTest {
         assertThat(store.queueNow()).isEmpty()
         assertThat(db.shoppingDao().allLearned()).hasSize(1)
         assertThat(db.shoppingDao().allSeen()).hasSize(1)
+    }
+
+    @Test
+    fun stoppingClearsCooking() = runTest {
+        store.connect(c1)
+        val recipes = RecipeStore(db)
+        recipes.cook("a", "l", setOf("milk"), 1_000)
+
+        store.stop()
+
+        assertThat(recipes.cooking.first()).isEmpty()
     }
 
     @Test

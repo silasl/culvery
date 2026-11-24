@@ -116,6 +116,17 @@ data class RecipeUncheckedEntity(
     override fun toString() = "RecipeUncheckedEntity(id=$id)"
 }
 
+/** A recipe the house is cooking: the [link] it had when it joined and the needed `textKey`s in [keys], joined by `\n`. */
+@Entity(tableName = "recipe_cooking")
+data class RecipeCookingEntity(
+    @PrimaryKey val id: String,
+    val link: String?,
+    val joinedAtMillis: Long,
+    val keys: String,
+) {
+    override fun toString() = "RecipeCookingEntity(id=$id)"
+}
+
 /** How the Recipes list stands; [slot] is always 0. */
 @Entity(tableName = "recipe_state")
 data class RecipeStateEntity(
@@ -191,6 +202,27 @@ interface RecipeDao {
 
     @Query("DELETE FROM recipe_unchecked WHERE id NOT IN (SELECT id FROM recipe)")
     suspend fun deleteUncheckedOfGoneRecipes()
+
+    @Query("SELECT * FROM recipe_cooking ORDER BY joinedAtMillis, id")
+    fun cooking(): Flow<List<RecipeCookingEntity>>
+
+    @Query("SELECT * FROM recipe_cooking WHERE id = :id")
+    suspend fun cookingRow(id: String): RecipeCookingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putCooking(row: RecipeCookingEntity)
+
+    @Query("DELETE FROM recipe_cooking WHERE id = :id")
+    suspend fun deleteCooking(id: String)
+
+    @Query("DELETE FROM recipe_cooking")
+    suspend fun deleteAllCooking()
+
+    @Query("DELETE FROM recipe_cooking WHERE id NOT IN (SELECT id FROM recipe)")
+    suspend fun deleteCookingOfGoneRecipes()
+
+    @Query("SELECT COUNT(*) FROM recipe WHERE id = :id")
+    suspend fun recipeCount(id: String): Int
 
     @Query("SELECT * FROM recipe_state WHERE slot = 0")
     fun state(): Flow<RecipeStateEntity?>
@@ -328,13 +360,14 @@ interface ShoppingDao {
     suspend fun upsertSeen(row: SeenEntity)
 }
 
-/** v2 adds the recipe tables, v3 the photo table and v4 the not-checked table, by the hand-written migrations in Migrations.kt, as the calendar's migrations are. */
+/** v2 adds the recipe tables, v3 the photo table, v4 the not-checked table and v5 the cooking table, by the hand-written migrations in Migrations.kt, as the calendar's migrations are. */
 @Database(
     entities = [
         ConnectionEntity::class, ItemEntity::class, QueuedEntity::class, LearnedEntity::class, SeenEntity::class,
         RecipeEntity::class, RecipeFailureEntity::class, RecipeStateEntity::class, RecipePhotoEntity::class, RecipeUncheckedEntity::class,
+        RecipeCookingEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class ShoppingDatabase : RoomDatabase() {

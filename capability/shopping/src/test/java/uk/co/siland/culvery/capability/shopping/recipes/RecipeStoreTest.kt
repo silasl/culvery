@@ -208,6 +208,81 @@ class RecipeStoreTest {
         assertThat(store.unchecked.first()).isEmpty()
     }
 
+    @Test
+    fun cookKeepsWhatARecipeNeeds() = runTest {
+        store.cook("a", "https://example.test/a", setOf("milk", "eggs"), 100)
+        assertThat(store.cooking.first()).containsExactly(Cooking("a", "https://example.test/a", 100, setOf("milk", "eggs")))
+        assertThat(Cooking("a", "https://example.test/a", 100, setOf("milk", "eggs")).toString()).isEqualTo("Cooking(id=a, needs=2)")
+    }
+
+    @Test
+    fun cookAgainAddsToWhatItNeedsAndKeepsWhenItJoined() = runTest {
+        store.cook("a", null, setOf("milk"), 100)
+        store.cook("a", null, setOf("eggs"), 900)
+        assertThat(store.cooking.first()).containsExactly(Cooking("a", null, 100, setOf("milk", "eggs")))
+    }
+
+    @Test
+    fun cookForAChangedLinkStartsAgain() = runTest {
+        store.cook("a", "https://example.test/a", setOf("milk"), 100)
+        store.cook("a", "https://example.test/a2", setOf("eggs"), 900)
+        assertThat(store.cooking.first()).containsExactly(Cooking("a", "https://example.test/a2", 900, setOf("eggs")))
+    }
+
+    @Test
+    fun cookedRemovesAndReturnsTheRow() = runTest {
+        store.cook("a", "l", setOf("milk"), 100)
+        assertThat(store.cooked("a")).isEqualTo(Cooking("a", "l", 100, setOf("milk")))
+        assertThat(store.cooking.first()).isEmpty()
+        assertThat(store.cooked("a")).isNull()
+    }
+
+    @Test
+    fun restorePutsTheRowBack() = runTest {
+        store.saveRead(listOf(task("a")))
+        store.cook("a", "l", setOf("milk"), 100)
+        val row = store.cooked("a")!!
+        store.restoreCooking(row)
+        assertThat(store.cooking.first()).containsExactly(row)
+    }
+
+    @Test
+    fun restoreDoesNothingWhenTheRecipeIsGone() = runTest {
+        store.saveRead(listOf(task("a")))
+        store.cook("a", "l", setOf("milk"), 100)
+        val row = store.cooked("a")!!
+        store.saveRead(emptyList())
+        store.restoreCooking(row)
+        assertThat(store.cooking.first()).isEmpty()
+    }
+
+    @Test
+    fun restoreDoesNothingWhenItIsCookingAgain() = runTest {
+        store.saveRead(listOf(task("a")))
+        store.cook("a", "l", setOf("milk"), 100)
+        val row = store.cooked("a")!!
+        store.cook("a", "l", setOf("eggs"), 500)
+        store.restoreCooking(row)
+        assertThat(store.cooking.first()).containsExactly(Cooking("a", "l", 500, setOf("eggs")))
+    }
+
+    @Test
+    fun aRecipeGoneFromTheListStopsCooking() = runTest {
+        store.saveRead(listOf(task("a"), task("b")))
+        store.cook("a", "l", setOf("milk"), 100)
+        store.cook("b", "l", setOf("milk"), 200)
+        store.saveRead(listOf(task("b")))
+        assertThat(store.cooking.first().map { it.id }).containsExactly("b")
+    }
+
+    @Test
+    fun cookingIsOldestFirst() = runTest {
+        store.cook("c", null, setOf("x"), 300)
+        store.cook("a", null, setOf("x"), 100)
+        store.cook("b", null, setOf("x"), 100)
+        assertThat(store.cooking.first().map { it.id }).containsExactly("a", "b", "c").inOrder()
+    }
+
     private suspend fun fill() {
         store.saveRead(listOf(task("a")))
         store.failed("a", PageFailure.CANT_REACH, 1_000, 11)

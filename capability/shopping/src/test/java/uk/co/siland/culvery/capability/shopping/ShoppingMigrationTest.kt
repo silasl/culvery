@@ -18,6 +18,7 @@ import uk.co.siland.culvery.capability.shopping.db.ALL_MIGRATIONS
 import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_1_2
 import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_2_3
 import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_3_4
+import uk.co.siland.culvery.capability.shopping.db.SHOPPING_MIGRATION_4_5
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePhoto
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
@@ -129,5 +130,42 @@ class ShoppingMigrationTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun migrates4To5AddsTheCookingTableAndKeepsThePhotosAndMarks() = runTest {
+        file.parentFile?.mkdirs()
+        file.delete()
+
+        val v4 = helper.createDatabase(4)
+        v4.execSQL("INSERT INTO recipe (id, title, note, position, changedAtMillis) VALUES ('r1', 'Soup', 'n', 0, 5)")
+        v4.execSQL("INSERT INTO recipe_photo (id, link, kept, atMillis) VALUES ('r1', 'l', 1, 7)")
+        v4.execSQL("INSERT INTO recipe_unchecked (id, link) VALUES ('r1', 'l')")
+        v4.close()
+
+        helper.runMigrationsAndValidate(5, listOf(SHOPPING_MIGRATION_4_5)).close()
+
+        val db = Room.databaseBuilder(context, ShoppingDatabase::class.java, file.path)
+            .addMigrations(*ALL_MIGRATIONS)
+            .setDriver(AndroidSQLiteDriver())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val recipes = RecipeStore(db)
+            assertThat(recipes.photosNow()).containsExactly("r1", RecipePhoto("l", kept = true, atMillis = 7))
+            assertThat(recipes.unchecked.first()).containsExactly("r1", "l")
+            assertThat(recipes.cooking.first()).isEmpty()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun everyMigrationRunsFromVersion1ToVersion5() = runTest {
+        file.parentFile?.mkdirs()
+        file.delete()
+
+        helper.createDatabase(1).close()
+        helper.runMigrationsAndValidate(5, ALL_MIGRATIONS.toList()).close()
     }
 }

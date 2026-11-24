@@ -85,6 +85,7 @@ class ShoppingStore @Inject constructor(private val db: ShoppingDatabase) {
         recipeDao.deleteFailures()
         recipeDao.deletePhotos()
         recipeDao.deleteAllUnchecked()
+        recipeDao.deleteAllCooking()
         recipeDao.deleteState()
     }
 
