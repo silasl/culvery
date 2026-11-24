@@ -36,10 +36,16 @@ class SampleRecipeReader(
 }
 
 private const val MYSTERY_STEW = "https://example.com/mystery-stew"
+private const val CHICKEN_TRAYBAKE = "https://example.com/chicken-traybake"
 
-/** The sample household's pages: the mystery stew is found, but its one line doesn't read back, so it is unreadable and no other reader is asked. */
-fun sampleHouseholdPages(): MutableMap<String, PageRead> =
-    mutableMapOf(MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null))))
+/** Where the sample traybake's page says its photo is; the debug build draws the picture itself. */
+const val SAMPLE_TRAYBAKE_PHOTO = "https://example.com/photos/chicken-traybake.jpg"
+
+/** The sample household's pages: the traybake is read for its photo alone, and the mystery stew is found but its one line doesn't read back, so it is unreadable and no other reader is asked. */
+fun sampleHouseholdPages(): MutableMap<String, PageRead> = mutableMapOf(
+    CHICKEN_TRAYBAKE to PageRead.Found(listOf(PageRecipe("Chicken traybake", null, listOf(ReadIngredient("Chicken thighs", "600g")), SAMPLE_TRAYBAKE_PHOTO))),
+    MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null))),
+)
 
 private val CHILLI_BUY = listOf(
     "Beef mince (500g)", "Red onions (2)", "Garlic (3 cloves)", "Red pepper (2)", "Carrots (2)", "Chopped tomatoes (2 tins)",
@@ -50,7 +56,7 @@ private val CHILLI_CUPBOARD = listOf("Olive oil (2 tbsp)", "Smoked paprika (2 ts
 /** Invented recipes for the debug build's sample household: a tidy one, one long enough to scroll, and a link the sample reader can't read. */
 val SAMPLE_RECIPES: List<Pair<String, String>> = listOf(
     "Chicken traybake" to """
-        https://example.com/chicken-traybake
+        $CHICKEN_TRAYBAKE
         Serves 4
 
         Chicken thighs (600g)

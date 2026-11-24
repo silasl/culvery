@@ -1,14 +1,21 @@
 package uk.co.siland.culvery.di
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Singleton
 import uk.co.siland.culvery.capability.shopping.SAMPLE_RECIPES
+import uk.co.siland.culvery.capability.shopping.SAMPLE_TRAYBAKE_PHOTO
 import uk.co.siland.culvery.capability.shopping.SampleRecipeReader
 import uk.co.siland.culvery.capability.shopping.SampleShoppingProvider
 import uk.co.siland.culvery.capability.shopping.ShoppingProvider
@@ -45,5 +52,19 @@ object SampleShoppingModule {
     /** Answers the sample's unreadable recipe itself, before the web reader (readers go by class name), so it is never fetched. */
     @Provides
     @IntoSet
-    fun asPageReader(): RecipePageReader = SampleRecipeReader(sampleHouseholdPages())
+    fun asPageReader(): RecipePageReader = SampleRecipeReader(sampleHouseholdPages(), DrawnPhotos())
+}
+
+/** Holds one picture, drawn the first time it is asked for so start-up draws nothing. */
+private class DrawnPhotos : HashMap<String, ByteArray>() {
+    private val traybake by lazy { warmGradientJpeg() }
+
+    override fun get(key: String): ByteArray? = if (key == SAMPLE_TRAYBAKE_PHOTO) traybake else super.get(key)
+}
+
+private fun warmGradientJpeg(): ByteArray {
+    val bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+    val paint = Paint().apply { shader = LinearGradient(0f, 0f, 640f, 480f, 0xFFF2B35A.toInt(), 0xFFC4572B.toInt(), Shader.TileMode.CLAMP) }
+    Canvas(bitmap).drawRect(0f, 0f, 640f, 480f, paint)
+    return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
 }

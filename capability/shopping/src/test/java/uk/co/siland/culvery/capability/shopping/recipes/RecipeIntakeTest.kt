@@ -421,7 +421,7 @@ class RecipeIntakeTest : ShoppingTestBase() {
 
         intake.check()
 
-        assertThat(web.links).doesNotContain(SAMPLE_RECIPES.last().first)
+        assertThat(web.links).isEmpty()
         assertThat(rig.recipes.failuresNow().values.map { it.why }).containsExactly(PageFailure.NO_RECIPE)
     }
 

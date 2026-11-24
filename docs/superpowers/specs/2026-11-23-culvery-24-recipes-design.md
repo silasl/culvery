@@ -191,6 +191,8 @@ Cupboard and optional                     tap any you need
 - No PIN anywhere here, as for the rest of Shopping. Text scales to the wall's font setting (1.3 must not clip the button).
 - TalkBack reads each row as its name, amount and whether it is ticked.
 
+The list's cards and photos are Plan 24b's: `2026-11-24-culvery-24b-recipe-photos-design.md`.
+
 ### 5.7 The cupboard list
 One list for the house, with no screen of its own (my call):
 - It starts from a built-in list of ordinary British cupboard things: oils, butter, flours, sugars, salt and pepper, dried herbs and spices, stock cubes, vinegar, soy sauce, tomato purée, mustard, garlic, baking powder and the like. The builder writes the list; it is matched by `textKey` on the ingredient's name, and on its last word or two so "garlic-infused oil" and "plain flour" match.
