@@ -32,7 +32,7 @@ class RecipesViewTest : ShoppingTestBase() {
         rig.connect()
         val actions = rig.actions()
         val shopping = ShoppingView(rig.store, actions, setOf(rig.provider), backgroundScope)
-        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles, rig.lock), actions)
+        return Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles, rig.lock, rig.clock), actions)
     }
 
     private suspend fun ShoppingRig.onTheList(vararg texts: String) =
@@ -124,6 +124,7 @@ class RecipesViewTest : ShoppingTestBase() {
             toBuy = listOf(line("Butter beans"), line("Leeks", onList = true), line("Crème fraîche")),
             cupboard = listOf(line("Olive oil"), line("Salt")),
             unchecked = false,
+            cooking = false,
         )
 
         val ticked = detail.ticked(setOf("salt", "leeks", "butter beans", "thyme"))
@@ -238,5 +239,152 @@ class RecipesViewTest : ShoppingTestBase() {
         assertThat(rows[0].title).isEqualTo("example.com")
         assertThat(rows[0].site).isNull()
         assertThat(rows[1].site).isEqualTo("example.com")
+    }
+
+    private suspend fun Wired.stew(needs: Set<String> = setOf("butter beans", "leeks")) {
+        rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)\nLeeks (2)")))
+        view.cook("r1", needs)
+    }
+
+    @Test
+    fun aCookingRowCountsItsNeededItemsOpenOnTheList() = runTest {
+        val w = wired()
+        w.rig.onTheList("Leeks")
+        w.stew()
+
+        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+        w.rig.onTheList("Leeks", "Butter beans")
+        assertThat(w.view.state.first { it.rows.single().stillToBuy == 2 }.rows.single().stillToBuy).isEqualTo(2)
+    }
+
+    @Test
+    fun aSharedItemCountsForBothRecipesAndTickingItDropsBoth() = runTest {
+        val w = wired()
+        w.rig.onTheList("Leeks")
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nLeeks (2)"), task("r2", "Lentil soup", "$link-2\nLeeks (1)")))
+        w.view.cook("r1", setOf("leeks"))
+        w.view.cook("r2", setOf("leeks"))
+        w.view.state.first { s -> s.rows.size == 2 && s.rows.all { it.stillToBuy == 1 } }
+
+        w.actions.tick(w.rig.store.itemsNow().single().let { ShownItem(it.id, it.text, ticked = false, queued = false) })
+
+        assertThat(w.view.state.first { s -> s.rows.all { it.stillToBuy == 0 } }.rows).hasSize(2)
+    }
+
+    @Test
+    fun anItemDeletedNoLongerCounts() = runTest {
+        val w = wired()
+        w.rig.onTheList("Leeks", "Butter beans")
+        w.stew()
+        w.view.state.first { it.rows.single().stillToBuy == 2 }
+
+        w.rig.onTheList("Leeks")
+
+        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+    }
+
+    @Test
+    fun aSameNamedItemPutBackCountsAgain() = runTest {
+        val w = wired()
+        w.rig.onTheList("Leeks")
+        w.stew(setOf("leeks"))
+        w.rig.onTheList()
+        w.view.state.first { it.rows.single().stillToBuy == 0 }
+
+        w.rig.onTheList("LEEKS")
+
+        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+    }
+
+    @Test
+    fun cookingRowsComeFirstOldestFirst() = runTest {
+        val w = wired()
+        w.rig.onTheList("Cod", "Lentils")
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)"), task("r2", "Lentil soup", "Lentils (1 bag)"), task("r3", "Fish pie", "Cod (2)")))
+        w.view.cook("r3", setOf("cod"))
+        testScheduler.advanceTimeBy(10)
+        w.view.cook("r2", setOf("lentils"))
+
+        val rows = w.view.state.first { s -> s.rows.count { it.stillToBuy != null } == 2 }.rows
+
+        assertThat(rows.map { it.id }).containsExactly("r3", "r2", "r1").inOrder()
+        assertThat(rows.map { it.stillToBuy }).containsExactly(1, 1, null).inOrder()
+    }
+
+    @Test
+    fun aRecipeWhoseLinkChangedIsNotCooking() = runTest {
+        val w = wired()
+        w.stew()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link-2\nButter beans (2 tins)")))
+
+        assertThat(w.view.state.first { it.rows.single().site != null }.rows.single().stillToBuy).isNull()
+        assertThat(w.view.detail("r1").first()!!.cooking).isFalse()
+    }
+
+    @Test
+    fun aTypedRecipeCanCook() = runTest {
+        val w = wired()
+        w.rig.onTheList("Butter beans")
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)")))
+
+        w.view.cook("r1", setOf("butter beans"))
+
+        assertThat(w.rig.recipes.cooking.first().single().link).isNull()
+        assertThat(w.view.state.first { it.rows.single().stillToBuy != null }.rows.single().stillToBuy).isEqualTo(1)
+    }
+
+    @Test
+    fun cookedThenRestoreBringsItBack() = runTest {
+        val w = wired()
+        w.rig.onTheList("Butter beans", "Leeks")
+        w.stew()
+
+        val row = w.view.cooked("r1")!!
+        assertThat(w.view.state.first { it.rows.single().stillToBuy == null }.rows).hasSize(1)
+        w.view.restoreCooking(row)
+
+        assertThat(w.view.state.first { it.rows.single().stillToBuy != null }.rows.single().stillToBuy).isEqualTo(2)
+        assertThat(w.rig.recipes.cooking.first().single()).isEqualTo(row)
+    }
+
+    @Test
+    fun restoreAfterTheRecipeWentDoesNothing() = runTest {
+        val w = wired()
+        w.stew()
+        val row = w.view.cooked("r1")!!
+        w.rig.recipes.saveRead(emptyList())
+
+        w.view.restoreCooking(row)
+
+        assertThat(w.rig.recipes.cooking.first()).isEmpty()
+    }
+
+    @Test
+    fun cookingARecipeThatIsGoneDoesNothing() = runTest {
+        val w = wired()
+
+        w.view.cook("r1", setOf("leeks"))
+
+        assertThat(w.rig.recipes.cooking.first()).isEmpty()
+    }
+
+    @Test
+    fun theDetailSaysWhetherItIsCooking() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)")))
+        assertThat(w.view.detail("r1").first()!!.cooking).isFalse()
+
+        w.view.cook("r1", setOf("butter beans"))
+
+        assertThat(w.view.detail("r1").first { it?.cooking == true }).isNotNull()
+    }
+
+    @Test
+    fun aRowNotCookingHasNoCount() = runTest {
+        val w = wired()
+        w.rig.onTheList("Butter beans")
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)")))
+
+        assertThat(w.view.state.first { it.rows.size == 1 }.rows.single().stillToBuy).isNull()
     }
 }

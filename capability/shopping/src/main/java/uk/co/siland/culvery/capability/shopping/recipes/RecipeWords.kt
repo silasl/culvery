@@ -22,6 +22,15 @@ const val NOT_CHECKED = "Not checked"
 fun recipeDetails(serves: String?, toBuy: Int, unchecked: Boolean): String? =
     listOfNotNull(if (unchecked) NOT_CHECKED else serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
 
+const val COOKING = "Cooking"
+const val READY_TO_COOK = "Ready to cook"
+const val COOKED = "Cooked"
+const val TAKEN_OFF_COOKING = "Taken off Cooking"
+
+/** A cooking card's state line: how many items are still to buy, or Ready to cook; Not checked leads when [unchecked]. */
+fun cookingDetails(stillToBuy: Int, unchecked: Boolean): String =
+    listOfNotNull(if (unchecked) NOT_CHECKED else null, if (stillToBuy > 0) "$stillToBuy still to buy" else READY_TO_COOK).joinToString(" · ")
+
 fun notCheckedLine(service: String) = "Read from the page’s text, so it may be wrong. Check it against the recipe; change it in $service if it’s wrong."
 
 const val MARK_AS_CHECKED = "Mark as checked"

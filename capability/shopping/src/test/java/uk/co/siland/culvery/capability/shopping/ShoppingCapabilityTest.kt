@@ -34,7 +34,7 @@ class ShoppingCapabilityTest : ShoppingTestBase() {
             checks = checks,
             focus = ShoppingFocus(),
             connections = connections,
-            recipes = RecipesView(rig.recipes, rig.intake, view, rig.photoFiles, rig.lock),
+            recipes = RecipesView(rig.recipes, rig.intake, view, rig.photoFiles, rig.lock, rig.clock),
             intake = rig.intake,
             toaster = ToastLog(),
             clock = HouseholdClock(flowOf(ZoneOffset.UTC), rig.clock, backgroundScope, ticks = emptyFlow()),

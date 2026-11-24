@@ -436,7 +436,7 @@ class RecipesTest {
     private fun card(
         id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
         photo: File? = null, unchecked: Boolean = false,
-    ) = RecipeRow(id, title, status, serves, toBuy, site, photo, unchecked)
+    ) = RecipeRow(id, title, status, serves, toBuy, site, photo, unchecked, stillToBuy = null)
 
     private fun showList(rows: List<RecipeRow>, onOpen: (RecipeRow) -> Unit = {}, source: RecipePhotoSource = RecipePhotoSource { null }) {
         compose.setContent {

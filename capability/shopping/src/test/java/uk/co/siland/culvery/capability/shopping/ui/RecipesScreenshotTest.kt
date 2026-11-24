@@ -73,7 +73,7 @@ class RecipesScreenshotTest {
     private fun card(
         id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
         photo: String? = null, unchecked: Boolean = false,
-    ) = RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File), unchecked)
+    ) = RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File), unchecked, stillToBuy = null)
 
     private val cards = listOf(
         card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green"),
@@ -103,6 +103,7 @@ class RecipesScreenshotTest {
             line("Beef stock cube", ""), line("Red wine", "250ml, optional"),
         ),
         unchecked = false,
+        cooking = false,
     )
 
     private val seventeen = RecipeDetail(
@@ -117,6 +118,7 @@ class RecipesScreenshotTest {
             "Bay leaves" to "2", "Beef stock cubes" to "2", "Black pepper" to "",
         ).map { (n, a) -> line(n, a) },
         unchecked = false,
+        cooking = false,
     )
 
     private val onList = chilli.copy(
@@ -129,14 +131,15 @@ class RecipesScreenshotTest {
             RecipeScreen(detail, SERVICE, chosen, onFlip = {}, adding = false, onAdd = {}, onTryAgain = {}, onMarkChecked = {}, onClose = {})
         }
 
-    private val unreadable = RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList(), unchecked = false)
-    private val noIngredients = RecipeDetail("r7", "Cheese on toast", null, null, RecipeStatus.EMPTY, emptyList(), emptyList(), unchecked = false)
+    private val unreadable = RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList(), unchecked = false, cooking = false)
+    private val noIngredients = RecipeDetail("r7", "Cheese on toast", null, null, RecipeStatus.EMPTY, emptyList(), emptyList(), unchecked = false, cooking = false)
 
     private val gnocchi = RecipeDetail(
         "r10", "Tomato gnocchi bake", "Serves 4", "example.com", RecipeStatus.READY,
         toBuy = listOf(line("Cherry tomatoes", "500g"), line("Potato gnocchi", "500g"), line("Chicken stock", "½ cup")),
         cupboard = listOf(line("Garlic", "4 cloves")),
         unchecked = true,
+        cooking = false,
     )
 
     @Test fun addCardRecipesDark() = addCard(true)

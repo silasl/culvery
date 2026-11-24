@@ -50,4 +50,14 @@ class RecipeWordsTest {
         assertThat(MARK_AS_CHECKED).isEqualTo("Mark as checked")
         assertThat(MARKED_AS_CHECKED).isEqualTo("Marked as checked")
     }
+
+    @Test
+    fun cookingDetails() {
+        assertThat(cookingDetails(3, unchecked = false)).isEqualTo("3 still to buy")
+        assertThat(cookingDetails(1, unchecked = false)).isEqualTo("1 still to buy")
+        assertThat(cookingDetails(0, unchecked = false)).isEqualTo("Ready to cook")
+        assertThat(cookingDetails(3, unchecked = true)).isEqualTo("Not checked · 3 still to buy")
+        assertThat(cookingDetails(0, unchecked = true)).isEqualTo("Not checked · Ready to cook")
+        assertThat(listOf(COOKING, READY_TO_COOK, COOKED, TAKEN_OFF_COOKING)).containsExactly("Cooking", "Ready to cook", "Cooked", "Taken off Cooking").inOrder()
+    }
 }
