@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Why a recipe has no photo; the name goes in the log. */
-enum class PhotoMiss { NO_ADDRESS, FETCH, DECODE, WRITE }
+enum class PhotoMiss { NO_ADDRESS, PAGE, FETCH, DECODE, WRITE }
 
 const val RECIPE_PHOTO_PX = 320
 const val RECIPE_PHOTO_RETRY_MS = 7 * 24 * 60 * 60_000L

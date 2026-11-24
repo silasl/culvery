@@ -744,6 +744,44 @@ class RecipeIntakeTest : ShoppingTestBase() {
     }
 
     @Test
+    fun anUnreachablePageIsTriedAgainAtTheNextPass() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = PageRead.Failed(PageFailure.CANT_REACH)
+        val task = oldRecipe(rig)
+
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.recipes.photosNow()).isEmpty()
+        assertThat(logs().filter { it.startsWith("photo missed") }).isEmpty()
+
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isTrue()
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun aPageWithNoRecipeIsAMissForAWeek() = runTest {
+        val rig = connected()
+        val task = oldRecipe(rig)
+        val day = 24 * HOUR_MS
+
+        rig.intake.check()
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isFalse()
+        assertThat(logs()).contains("photo missed (PAGE)")
+
+        advanceTimeBy(6 * day)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(1)
+
+        advanceTimeBy(2 * day)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(2)
+    }
+
+    @Test
     fun aPictureThatWontFetchIsAMiss() = runTest {
         val rig = connected()
         rig.reader.pages[LINK] = found(beanStewWithPhoto)

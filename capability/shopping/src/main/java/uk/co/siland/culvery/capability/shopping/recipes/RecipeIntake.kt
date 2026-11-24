@@ -144,11 +144,14 @@ class RecipeIntake @Inject constructor(
             val photo = photos[task.id]
             if (photo != null && photo.link == link && (photo.kept || clock.within(photo.atMillis, RECIPE_PHOTO_RETRY_MS))) continue
             if (!mayRead()) return
-            val address = when (val page = readPage(link)) {
-                is PageRead.Failed -> null
-                is PageRead.Found -> chosenOf(task.title, page.recipes).photo
+            val answer = readPage(link)
+            // Unreached is not a miss: the next pass tries again.
+            if (answer.unreachable) continue
+            val held = when (val page = answer.page) {
+                is PageRead.Failed -> missed(connectionId, task.id, link, PhotoMiss.PAGE)
+                is PageRead.Found -> keepPhoto(connectionId, taken, task.id, link, chosenOf(task.title, page.recipes).photo)
             }
-            if (!keepPhoto(connectionId, taken, task.id, link, address)) return
+            if (!held) return
         }
     }
 
@@ -172,6 +175,11 @@ class RecipeIntake @Inject constructor(
             taken.photos++
             return true
         }
+        return missed(connectionId, id, link, why)
+    }
+
+    /** Remembers that [id] has no photo for [link], so it waits a week; false when Shopping no longer holds the pass's connection. */
+    private suspend fun missed(connectionId: String, id: String, link: String, why: PhotoMiss): Boolean {
         guarded(connectionId) { recipes.putPhoto(id, link, kept = false, clock.nowMillis()) } ?: return false
         Log.w(TAG, "photo missed (${why.name})")
         return true
@@ -192,7 +200,7 @@ class RecipeIntake @Inject constructor(
     private suspend fun takeOne(connectionId: String, source: RecipeSource, conn: Connection, taken: Taken, at: Int, task: RecipeTask, link: String): Boolean {
         _reading.update { it + task.id }
         val page = try {
-            readPage(link)
+            readPage(link).page
         } finally {
             _reading.update { it - task.id }
         }
@@ -254,16 +262,18 @@ class RecipeIntake @Inject constructor(
         return true
     }
 
-    /** Asks each reader in turn for [link]'s recipes, counting the read: the first found, else the last failure. */
-    private suspend fun readPage(link: String): PageRead {
+    /** Asks each reader in turn for [link]'s recipes, counting the read: the first found, else the last failure, and whether no reader could reach the page. */
+    private suspend fun readPage(link: String): PageAnswer {
         readTimes += clock.nowMillis()
         var last: PageRead = PageRead.Failed(PageFailure.NO_RECIPE)
+        var unreachable = true
         for (reader in orderedReaders) {
             val page = reader.read(link)
-            if (page is PageRead.Found && page.recipes.isNotEmpty()) return page
+            if (page is PageRead.Found && page.recipes.isNotEmpty()) return PageAnswer(page, unreachable = false)
             if (page is PageRead.Failed) last = page
+            if (page != PageRead.Failed(PageFailure.CANT_REACH)) unreachable = false
         }
-        return last
+        return PageAnswer(last, unreachable)
     }
 
     private fun mayRead(): Boolean {
@@ -287,6 +297,9 @@ private class Taken(read: List<RecipeTask>) {
     var count = 0
     var photos = 0
 }
+
+/** What the readers said of a page, and whether every one of them failed to reach it. */
+private class PageAnswer(val page: PageRead, val unreachable: Boolean)
 
 /** The recipe of [found] named as [title], else the first. */
 private fun chosenOf(title: String, found: List<PageRecipe>): PageRecipe {
