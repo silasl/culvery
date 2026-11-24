@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -89,6 +90,42 @@ class WebRecipeReaderTest {
         }
 
         assertThat((read as PageRead.Found).recipes.single().serves).isEqualTo("4")
+    }
+
+    private fun photo(address: String = link(), reader: WebRecipeReader = reader()) = runBlocking { reader.photo(address) }
+
+    private fun picture(type: String = "image/png") =
+        MockResponse().setHeader("Content-Type", type).setBody(Buffer().write(byteArrayOf(1, 2, 3)))
+
+    @Test
+    fun photoReturnsTheBytes() {
+        server.enqueue(picture())
+
+        assertThat(photo()).isEqualTo(byteArrayOf(1, 2, 3))
+    }
+
+    @Test
+    fun photoIsNullWhenRefused() {
+        server.enqueue(picture(type = "text/html"))
+
+        assertThat(photo()).isNull()
+    }
+
+    @Test
+    fun photoIsNullWhenUnreachable() {
+        val address = link()
+        server.shutdown()
+
+        assertThat(photo(address)).isNull()
+    }
+
+    @Test
+    fun photoOfAPrivateAddressIsNull() {
+        server.enqueue(picture())
+        val publicOnly = WebRecipeReader(SafeFetch(SafeFetch.client(PublicDns(LoopbackDns)), local))
+
+        assertThat(photo(reader = publicOnly)).isNull()
+        assertThat(server.requestCount).isEqualTo(0)
     }
 
     @Test

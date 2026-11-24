@@ -21,9 +21,12 @@ sealed interface PageRead {
     data class Failed(val why: PageFailure) : PageRead
 }
 
-/** Main-safe; throws only cancellation. */
+/** Reads recipes from a web page. [read] is main-safe and throws only cancellation. */
 interface RecipePageReader {
     suspend fun read(link: String): PageRead
+
+    /** The picture at [address] as its site sent it; null when it can't be had. Main-safe; throws only cancellation. */
+    suspend fun photo(address: String): ByteArray?
 }
 
 /** An open task in the Recipes list. [changedAt] is when it last changed where it lives. */

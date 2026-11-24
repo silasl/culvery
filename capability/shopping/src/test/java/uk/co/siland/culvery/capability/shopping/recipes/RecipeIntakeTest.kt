@@ -398,6 +398,8 @@ class RecipeIntakeTest : ShoppingTestBase() {
                 reads++
                 return PageRead.Failed(PageFailure.CANT_REACH)
             }
+
+            override suspend fun photo(address: String): ByteArray? = null
         }
         val intake = RecipeIntake(rig.store, rig.recipes, setOf(rig.provider), setOf(web, SampleRecipeReader(sampleHouseholdPages())), rig.lock, rig.clock)
         SAMPLE_RECIPES.forEach { (title, note) -> rig.provider.recipeFromAPhone(title, note) }

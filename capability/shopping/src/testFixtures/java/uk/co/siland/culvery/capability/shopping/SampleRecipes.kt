@@ -7,7 +7,10 @@ import uk.co.siland.culvery.capability.shopping.recipes.ReadIngredient
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePageReader
 
 /** Hand-made pages by link, for tests and the debug build; an unknown link has no recipe. */
-class SampleRecipeReader(val pages: MutableMap<String, PageRead> = mutableMapOf()) : RecipePageReader {
+class SampleRecipeReader(
+    val pages: MutableMap<String, PageRead> = mutableMapOf(),
+    val photos: MutableMap<String, ByteArray> = mutableMapOf(),
+) : RecipePageReader {
     /** How many pages were read. */
     var reads = 0
         private set
@@ -20,6 +23,15 @@ class SampleRecipeReader(val pages: MutableMap<String, PageRead> = mutableMapOf(
         val answer = pages[link] ?: PageRead.Failed(PageFailure.NO_RECIPE)
         onRead(link)
         return answer
+    }
+
+    /** How many pictures were asked for. */
+    var photoReads = 0
+        private set
+
+    override suspend fun photo(address: String): ByteArray? {
+        photoReads++
+        return photos[address]
     }
 }
 

@@ -40,4 +40,7 @@ class WebRecipeReader internal constructor(makeFetch: () -> SafeFetch) : RecipeP
             }
         }
     }
+
+    override suspend fun photo(address: String): ByteArray? =
+        (fetch.get(address, PHOTO_TYPES, PHOTO_MAX_BYTES) as? Fetched.Page)?.bytes
 }

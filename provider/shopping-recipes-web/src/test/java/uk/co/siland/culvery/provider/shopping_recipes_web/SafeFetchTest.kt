@@ -22,6 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -64,6 +65,11 @@ class SafeFetchTest {
     private fun redirect(to: String, code: Int = 302) = MockResponse().setResponseCode(code).setHeader("Location", to)
 
     private fun get(link: String = link(), fetch: SafeFetch = fetch()) = runBlocking { fetch.get(link) }
+
+    private fun textOf(fetched: Fetched) = (fetched as Fetched.Page).text
+
+    private fun picture(bytes: ByteArray, type: String = "image/png") =
+        MockResponse().setHeader("Content-Type", type).setBody(Buffer().write(bytes))
 
     // URL rules
 
@@ -181,7 +187,7 @@ class SafeFetchTest {
     @Test
     fun aPageIsFetched() {
         server.enqueue(page("<html>turnip</html>"))
-        assertThat(get()).isEqualTo(Fetched.Page("<html>turnip</html>"))
+        assertThat(textOf(get())).isEqualTo("<html>turnip</html>")
     }
 
     @Test
@@ -192,7 +198,7 @@ class SafeFetchTest {
         server.enqueue(redirect("/4", 307))
         server.enqueue(redirect("/5", 308))
         server.enqueue(page("<html>five</html>"))
-        assertThat(get()).isEqualTo(Fetched.Page("<html>five</html>"))
+        assertThat(textOf(get())).isEqualTo("<html>five</html>")
         assertThat((1..6).map { server.takeRequest().path }).containsExactly("/", "/1", "/2", "/3", "/4", "/5").inOrder()
     }
 
@@ -251,7 +257,32 @@ class SafeFetchTest {
     @Test
     fun anAllowedTypeIsReadWhateverItsCase() {
         server.enqueue(page("{}", type = "Application/JSON ; charset=utf-8"))
-        assertThat(runBlocking { fetch().get(link(), setOf("application/json")) }).isEqualTo(Fetched.Page("{}"))
+        assertThat(textOf(runBlocking { fetch().get(link(), setOf("application/json")) })).isEqualTo("{}")
+    }
+
+    @Test
+    fun aPictureComesBackAsItsBytes() {
+        server.enqueue(picture(byteArrayOf(1, 2, 3)))
+        val fetched = runBlocking { fetch().get(link(), PHOTO_TYPES, PHOTO_MAX_BYTES) }
+        assertThat((fetched as Fetched.Page).bytes).isEqualTo(byteArrayOf(1, 2, 3))
+    }
+
+    @Test
+    fun aPictureOverFourMegabytesIsRefused() {
+        server.enqueue(picture(ByteArray(4 * 1024 * 1024 + 1)))
+        assertThat(runBlocking { fetch().get(link(), PHOTO_TYPES, PHOTO_MAX_BYTES) }).isEqualTo(Fetched.Refused(FetchRefusal.TOO_BIG))
+    }
+
+    @Test
+    fun aPageIsStillCappedAtTwoMegabytes() {
+        server.enqueue(page("x".repeat(3 * 1024 * 1024)))
+        assertThat(get()).isEqualTo(Fetched.Refused(FetchRefusal.TOO_BIG))
+    }
+
+    @Test
+    fun aPictureServedAsHtmlIsRefused() {
+        server.enqueue(picture(byteArrayOf(1, 2, 3), type = "text/html"))
+        assertThat(runBlocking { fetch().get(link(), PHOTO_TYPES, PHOTO_MAX_BYTES) }).isEqualTo(Fetched.Refused(FetchRefusal.TYPE))
     }
 
     @Test
@@ -336,7 +367,7 @@ class SafeFetchTest {
 
     @Test
     fun aPagePrintsOnlyItsLength() {
-        assertThat(Fetched.Page("<html>turnip</html>").toString()).doesNotContain("turnip")
+        assertThat(Fetched.Page("<html>turnip</html>".toByteArray()).toString()).doesNotContain("turnip")
     }
 }
 

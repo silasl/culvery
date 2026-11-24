@@ -26,6 +26,8 @@ import uk.co.siland.culvery.core.net.withUserAgent
 
 private const val TAG = "RecipesWeb"
 private const val MAX_BYTES = 2L * 1024 * 1024
+internal val PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp")
+internal const val PHOTO_MAX_BYTES = 4L * 1024 * 1024
 private const val MAX_REDIRECTS = 5
 private val TIME_LIMIT: Duration = Duration.ofSeconds(15)
 private val REDIRECTS = setOf(301, 302, 303, 307, 308)
@@ -35,8 +37,10 @@ private const val USER_AGENT =
 enum class FetchRefusal { SCHEME, PORT, USER, LITERAL_ADDRESS, PRIVATE_ADDRESS, TOO_MANY_REDIRECTS, TYPE, TOO_BIG, STATUS }
 
 sealed interface Fetched {
-    data class Page(val text: String) : Fetched {
-        override fun toString() = "Page(${text.length} chars)"
+    class Page(val bytes: ByteArray) : Fetched {
+        val text: String get() = bytes.toString(Charsets.UTF_8)
+
+        override fun toString() = "Page(${bytes.size} bytes)"
     }
 
     data class Refused(val why: FetchRefusal) : Fetched
@@ -134,22 +138,22 @@ internal class SafeFetch(private val client: OkHttpClient, private val rules: Fe
 
     private val one = Mutex()
 
-    suspend fun get(link: String, types: Set<String> = rules.types): Fetched = one.withLock {
+    suspend fun get(link: String, types: Set<String> = rules.types, maxBytes: Long = MAX_BYTES): Fetched = one.withLock {
         try {
-            withTimeout(rules.timeLimit.toMillis()) { follow(link, types) }
+            withTimeout(rules.timeLimit.toMillis()) { follow(link, types, maxBytes) }
         } catch (e: TimeoutCancellationException) {
             Log.w(TAG, "fetch failed (${e::class.simpleName})")
             Fetched.Unreachable
         }
     }
 
-    private suspend fun follow(link: String, types: Set<String>): Fetched {
+    private suspend fun follow(link: String, types: Set<String>, maxBytes: Long): Fetched {
         var url = link.toHttpUrlOrNull() ?: return refused(FetchRefusal.SCHEME)
         repeat(MAX_REDIRECTS + 1) {
             checkUrl(url, rules)?.let { return refused(it) }
             val request = Request.Builder().url(url).header("Accept", types.joinToString(", ")).build()
             val answer = try {
-                client.newCall(request).await(MAX_BYTES)
+                client.newCall(request).await(maxBytes)
             } catch (e: NotPublic) {
                 return refused(FetchRefusal.PRIVATE_ADDRESS)
             } catch (e: BodyTooLarge) {
@@ -163,7 +167,7 @@ internal class SafeFetch(private val client: OkHttpClient, private val rules: Fe
                     val location = answer.headers["Location"] ?: return refused(FetchRefusal.STATUS)
                     url = url.resolve(location) ?: return refused(FetchRefusal.SCHEME)
                 }
-                in 200..299 -> return if (typeOf(answer) in types) Fetched.Page(answer.text) else refused(FetchRefusal.TYPE)
+                in 200..299 -> return if (typeOf(answer) in types) Fetched.Page(answer.bytes) else refused(FetchRefusal.TYPE)
                 else -> return refused(FetchRefusal.STATUS)
             }
         }
