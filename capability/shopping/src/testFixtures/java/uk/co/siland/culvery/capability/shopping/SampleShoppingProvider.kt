@@ -116,6 +116,11 @@ class SampleShoppingProvider(
         openRecipes[at] = openRecipes[at].copy(note = note, changedAt = now())
     }
 
+    /** A recipe ticked off on a phone: it leaves the open list. */
+    fun recipeDoneOnAPhone(id: String) {
+        openRecipes.removeAll { it.id == id }
+    }
+
     private fun begin(call: String) {
         _calls += call
         failAll?.let { throw it }

@@ -122,6 +122,17 @@ class RecipePhotosTest {
     }
 
     @Test
+    fun deleteRemovesOnlyThatPhoto() = runTest {
+        val photos = files()
+        photos.write("a", byteArrayOf(1))
+        photos.write("b", byteArrayOf(1))
+        photos.delete("a")
+        photos.delete("c")
+        assertThat(photos.file("a").exists()).isFalse()
+        assertThat(photos.file("b").exists()).isTrue()
+    }
+
+    @Test
     fun sweepWithNoFolderIsHarmless() = runTest {
         files().sweep(emptySet())
     }

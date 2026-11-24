@@ -13,6 +13,7 @@ import org.junit.After
 import uk.co.siland.culvery.capability.shopping.db.QueuedEntity
 import uk.co.siland.culvery.capability.shopping.db.ShoppingDatabase
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
+import uk.co.siland.culvery.capability.shopping.recipes.RecipePhotoFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStore
 import uk.co.siland.culvery.core.plugin.Connection
 import uk.co.siland.culvery.core.plugin.ToastAction
@@ -58,7 +59,8 @@ internal class ShoppingRig(
     val reader = SampleRecipeReader()
     var recipes = RecipeStore(db)
         private set
-    var intake = RecipeIntake(store, recipes, setOf(provider), setOf(reader), lock, clock)
+    val photoFiles = RecipePhotoFiles(context)
+    var intake = RecipeIntake(store, recipes, photoFiles, setOf(provider), setOf(reader), lock, clock)
         private set
 
     private fun build(): ShoppingDatabase {
@@ -78,7 +80,7 @@ internal class ShoppingRig(
         learning = ShoppingLearning(store, clock)
         sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
         recipes = RecipeStore(db)
-        intake = RecipeIntake(store, recipes, setOf(provider), setOf(reader), lock, clock)
+        intake = RecipeIntake(store, recipes, photoFiles, setOf(provider), setOf(reader), lock, clock)
     }
 
     suspend fun connect() = store.connect(conn)

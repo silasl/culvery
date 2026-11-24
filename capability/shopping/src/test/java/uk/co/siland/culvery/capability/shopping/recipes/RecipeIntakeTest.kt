@@ -1,15 +1,22 @@
 package uk.co.siland.culvery.capability.shopping.recipes
 
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
 import uk.co.siland.culvery.capability.shopping.ConnectionsRig
 import uk.co.siland.culvery.capability.shopping.ItemGoneException
@@ -26,11 +33,17 @@ import uk.co.siland.culvery.core.plugin.UnreachableException
 private const val LINK = "https://www.example.com/bean-stew"
 private const val OTHER_LINK = "https://www.example.com/lentil-soup"
 private const val HOUR_MS = 60 * 60_000L
+private const val PHOTO = "https://www.example.com/bean-stew.jpg"
+private const val OTHER_PHOTO = "https://www.example.com/lentil-soup.jpg"
 
 /** 24 §5.2: a link sent from a phone is read once it has settled, written back only if no one changed it, and kept on the tablet. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecipeIntakeTest : ShoppingTestBase() {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     @Before
     fun clearLogs() = ShadowLog.clear()
 
@@ -61,7 +74,7 @@ class RecipeIntakeTest : ShoppingTestBase() {
         assertThat(task.title).isEqualTo("Bean stew")
         assertThat(task.note).isEqualTo(beanStewNote)
         assertThat(rig.recipes.recipesNow()).containsExactly(task)
-        assertThat(logs()).containsExactly("read 1", "taken in 1").inOrder()
+        assertThat(logs()).containsExactly("read 1", "photo missed (NO_ADDRESS)", "taken in 1").inOrder()
     }
 
     @Test
@@ -115,7 +128,8 @@ class RecipeIntakeTest : ShoppingTestBase() {
 
         rig.intake.check()
 
-        assertThat(rig.reader.reads).isEqualTo(0)
+        // The one read is for its photo.
+        assertThat(rig.reader.reads).isEqualTo(1)
         assertThat(rig.provider.calls.filter { it.startsWith("write") || it == "addRecipe" }).isEmpty()
         assertThat(rig.onPhone().single().note).isEqualTo("$LINK\nButter beans")
     }
@@ -392,22 +406,22 @@ class RecipeIntakeTest : ShoppingTestBase() {
     fun theSampleHouseholdsUnreadableRecipeAsksNoOtherReader() = runTest {
         val rig = connected()
         val web = object : RecipePageReader {
-            var reads = 0
+            val links = mutableListOf<String>()
 
             override suspend fun read(link: String): PageRead {
-                reads++
+                links += link
                 return PageRead.Failed(PageFailure.CANT_REACH)
             }
 
             override suspend fun photo(address: String): ByteArray? = null
         }
-        val intake = RecipeIntake(rig.store, rig.recipes, setOf(rig.provider), setOf(web, SampleRecipeReader(sampleHouseholdPages())), rig.lock, rig.clock)
+        val intake = RecipeIntake(rig.store, rig.recipes, rig.photoFiles, setOf(rig.provider), setOf(web, SampleRecipeReader(sampleHouseholdPages())), rig.lock, rig.clock)
         SAMPLE_RECIPES.forEach { (title, note) -> rig.provider.recipeFromAPhone(title, note) }
         advanceTimeBy(RECIPE_SETTLE_MS)
 
         intake.check()
 
-        assertThat(web.reads).isEqualTo(0)
+        assertThat(web.links).doesNotContain(SAMPLE_RECIPES.last().first)
         assertThat(rig.recipes.failuresNow().values.map { it.why }).containsExactly(PageFailure.NO_RECIPE)
     }
 
@@ -633,5 +647,283 @@ class RecipeIntakeTest : ShoppingTestBase() {
         val logged = ShadowLog.getLogs().map { it.msg.orEmpty().lowercase() }
         assertThat(logs()).containsAtLeast("taken in 2", "page failed (NO_RECIPE)", "write skipped, changed", "list gone")
         assertThat(logged.filter { line -> listOf("saffron", "quince", "secret", "stew", "rice", "jelly").any { it in line } }).isEmpty()
+    }
+
+    private fun png(): ByteArray {
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFF336699.toInt())
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private val beanStewWithPhoto = beanStew.copy(photo = PHOTO)
+
+    /** A recipe already taken in: a link and its ingredients, settled. */
+    private suspend fun TestScope.oldRecipe(rig: ShoppingRig, link: String = LINK): RecipeTask =
+        rig.provider.recipeFromAPhone("Bean stew", "$link\nServes 4\n\nButter beans (2 tins)").also { advanceTimeBy(RECIPE_SETTLE_MS) }
+
+    @Test
+    fun aNewRecipesPhotoNeedsOnePageRead() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.reader.photoReads).isEqualTo(1)
+        assertThat(rig.recipes.photosNow()[task.id]).isEqualTo(RecipePhoto(LINK, kept = true, atMillis = RECIPE_SETTLE_MS))
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun anOldRecipesPhotoNeedsOneMorePageReadAndLeavesItsNote() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+
+        rig.intake.check()
+
+        assertThat(rig.onPhone()).containsExactly(task)
+        assertThat(rig.provider.calls.filter { it.startsWith("write") || it == "addRecipe" }).isEmpty()
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isTrue()
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun aRecipeWithNoLinkIsNotAskedFor() = runTest {
+        val rig = connected()
+        rig.provider.recipeFromAPhone("Bean stew", "Butter beans (2 tins)")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(0)
+        assertThat(rig.reader.photoReads).isEqualTo(0)
+        assertThat(rig.recipes.photosNow()).isEmpty()
+    }
+
+    @Test
+    fun aRecipeWithItsPhotoIsNotAskedAgain() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+        rig.intake.check()
+
+        advanceTimeBy(RECIPE_PHOTO_RETRY_MS + 1)
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(rig.reader.photoReads).isEqualTo(1)
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun aPageWithNoPhotoIsAMissNotRetriedInsideAWeek() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStew)
+        val task = oldRecipe(rig)
+        val day = 24 * HOUR_MS
+
+        rig.intake.check()
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isFalse()
+        assertThat(logs()).contains("photo missed (NO_ADDRESS)")
+
+        advanceTimeBy(6 * day)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(1)
+
+        advanceTimeBy(2 * day)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.reader.photoReads).isEqualTo(0)
+    }
+
+    @Test
+    fun aPictureThatWontFetchIsAMiss() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        val task = oldRecipe(rig)
+
+        rig.intake.check()
+
+        assertThat(rig.reader.photoReads).isEqualTo(1)
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isFalse()
+        assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+        assertThat(logs()).contains("photo missed (FETCH)")
+    }
+
+    @Test
+    fun bytesThatAreNotAPictureAreAMiss() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = "<html>not a picture</html>".toByteArray()
+        val task = oldRecipe(rig)
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isFalse()
+        assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+        assertThat(logs()).contains("photo missed (DECODE)")
+    }
+
+    @Test
+    fun aWriteThatFailsIsAMiss() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        // A file where the folder should be: nothing can be written inside it.
+        val notAFolder = folder.newFile()
+        val intake = RecipeIntake(rig.store, rig.recipes, RecipePhotoFiles(notAFolder), setOf(rig.provider), setOf(rig.reader), rig.lock, rig.clock)
+        val task = oldRecipe(rig)
+
+        intake.check()
+
+        assertThat(rig.recipes.photosNow()[task.id]?.kept).isFalse()
+        assertThat(logs()).contains("photo missed (WRITE)")
+    }
+
+    @Test
+    fun aChangedLinkFetchesANewPhoto() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g").copy(photo = OTHER_PHOTO))
+        rig.reader.photos[PHOTO] = png()
+        rig.reader.photos[OTHER_PHOTO] = png()
+        val task = oldRecipe(rig)
+        rig.intake.check()
+
+        rig.provider.editRecipeOnAPhone(task.id, "$OTHER_LINK\n\nRed lentils (250g)")
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(2)
+        assertThat(rig.reader.photoReads).isEqualTo(2)
+        assertThat(rig.recipes.photosNow()[task.id]?.link).isEqualTo(OTHER_LINK)
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun photoReadsCountInTheTenAnHour() = runTest {
+        val rig = connected()
+        val links = (1..RECIPE_READS_PER_HOUR + 2).map { "https://www.example.com/dish-$it" }
+        links.forEach { rig.reader.pages[it] = found(beanStew) }
+        links.forEach { rig.provider.recipeFromAPhone("Bean stew", "$it\n\nButter beans (2 tins)") }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR)
+        assertThat(rig.recipes.photosNow()).hasSize(RECIPE_READS_PER_HOUR)
+
+        advanceTimeBy(HOUR_MS)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(RECIPE_READS_PER_HOUR + 2)
+        assertThat(rig.recipes.photosNow()).hasSize(RECIPE_READS_PER_HOUR + 2)
+    }
+
+    @Test
+    fun waitingRecipesAreReadBeforePhotos() = runTest {
+        val rig = connected()
+        val old = (1..3).map { "https://www.example.com/old-$it" }
+        val waiting = (1..RECIPE_READS_PER_HOUR).map { "https://www.example.com/new-$it" }
+        (old + waiting).forEach { rig.reader.pages[it] = found(beanStew) }
+        old.forEach { rig.provider.recipeFromAPhone("Bean stew", "$it\n\nButter beans (2 tins)") }
+        waiting.forEach { rig.provider.recipeFromAPhone("", it) }
+        val read = mutableListOf<String>()
+        rig.reader.onRead = { read += it }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(read).containsExactlyElementsIn(waiting).inOrder()
+        assertThat(rig.onPhone().drop(old.size).map { it.title }.toSet()).containsExactly("Bean stew")
+    }
+
+    @Test
+    fun aRecipeGoneLosesItsFile() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+        rig.intake.check()
+        assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+
+        rig.provider.recipeDoneOnAPhone(task.id)
+        rig.intake.check()
+
+        assertThat(rig.recipes.photosNow()).isEmpty()
+        assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+    }
+
+    @Test
+    fun aPhotoArrivingAfterShoppingStoppedIsDropped() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+        rig.reader.onRead = { rig.lock.withLock { rig.store.stop() } }
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.photosNow()).isEmpty()
+        assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+    }
+
+    @Test
+    fun aPhotoWrittenAsShoppingStopsIsDeleted() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+        // Holds the lock from the page read until the file is written, then stops Shopping, as Settings would.
+        rig.reader.onRead = {
+            backgroundScope.launch {
+                rig.lock.withLock {
+                    while (!rig.photoFiles.file(task.id).exists()) yield()
+                    rig.store.stop()
+                }
+            }
+        }
+
+        rig.intake.check()
+
+        assertThat(rig.recipes.photosNow()).isEmpty()
+        assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+    }
+
+    @Test
+    fun anOldRecipeIsNotShownAsReading() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        oldRecipe(rig)
+        var readingDuringTheRead: Set<String>? = null
+        rig.reader.onRead = { readingDuringTheRead = rig.intake.reading.value }
+
+        rig.intake.check()
+
+        assertThat(rig.reader.reads).isEqualTo(1)
+        assertThat(readingDuringTheRead).isEmpty()
+    }
+
+    @Test
+    fun noLogLineCarriesAName() = runTest {
+        val rig = connected()
+        val secret = "https://secret.example/saffron-stew"
+        val picture = "https://secret.example/saffron-stew.jpg"
+        rig.reader.pages[secret] = found(recipe("Saffron stew", "Saffron" to "1 pinch").copy(photo = picture))
+        rig.reader.photos[picture] = png()
+        rig.provider.recipeFromAPhone("", secret)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(logs()).containsExactly("read 1", "taken in 1", "photos kept 1").inOrder()
+        val logged = ShadowLog.getLogs().map { it.msg.orEmpty().lowercase() }
+        assertThat(logged.filter { line -> listOf("saffron", "secret", "stew", ".jpg").any { it in line } }).isEmpty()
     }
 }

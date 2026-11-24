@@ -551,11 +551,12 @@ internal class UiRig(readsRecipes: Boolean = true) {
     val focus = ShoppingFocus()
     val recipes = RecipeStore(db)
     val reader = SampleRecipeReader()
-    val intake = RecipeIntake(store, recipes, sources, setOf(reader), lock, clock)
+    private val photoFiles = RecipePhotoFiles(context)
+    val intake = RecipeIntake(store, recipes, photoFiles, sources, setOf(reader), lock, clock)
     val recipesView = RecipesView(recipes, intake, view)
     val access = FakeAccess()
     private val sync = ShoppingSync(store, setOf(provider), learning, lock, clock)
-    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), RecipePhotoFiles(context), sync, lock, loop, learning, access, toasts, scope)
+    val connections = ShoppingConnections(store, setOf(provider), sources, recipes, RecipeFiles({ null }, Dispatchers.Unconfined), photoFiles, sync, lock, loop, learning, access, toasts, scope)
 
     init {
         runBlocking { store.connect(Connection("c1", SAMPLE_DESCRIPTOR.id, "the sample list", emptyMap())) }

@@ -383,7 +383,8 @@ class ShellScreenshotTest {
             override suspend fun duck(forMillis: Long) = Unit
         }
         val recipes = RecipeStore(db)
-        val intake = RecipeIntake(store, recipes, setOf(provider), emptySet(), lock, wall)
+        val photoFiles = RecipePhotoFiles(context)
+        val intake = RecipeIntake(store, recipes, photoFiles, setOf(provider), emptySet(), lock, wall)
         val checks = ShoppingChecks(store, sync, intake, object : ScreenLit {
             override val lit = MutableStateFlow(false)
         }, shoppingScope)
@@ -398,7 +399,7 @@ class ShellScreenshotTest {
             learning = learning,
             checks = checks,
             focus = ShoppingFocus(),
-            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), RecipePhotoFiles(context), sync, lock, loop, learning, access, toaster, shoppingScope),
+            connections = ShoppingConnections(store, setOf(provider), setOf(provider), recipes, RecipeFiles({ null }, Dispatchers.Unconfined), photoFiles, sync, lock, loop, learning, access, toaster, shoppingScope),
             recipes = RecipesView(recipes, intake, view),
             intake = intake,
             toaster = toaster,
