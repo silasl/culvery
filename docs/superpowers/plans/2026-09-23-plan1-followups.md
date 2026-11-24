@@ -1265,6 +1265,16 @@ Asked for by the user after the walk-through (design §10). Built, reviewed, and
 - **Seen there:** three lines kept their amount in the name ("500g (1 lb) cherry tomatoes", "2 cups (about 300g) cooked shred…", "500g (1 lb) store-bought gnocchi, f…"): the ingredient reader doesn't split an amount followed by brackets. They would go on the shopping list with the amount in the name.
 - **Not seen yet:** its card on the list (photo, "Not checked · 9 to buy"), and Mark as checked on the tablet.
 
+## Plan 25 (Cooking): build, emulator and tablet install (2026-11-24)
+
+Design `specs/2026-11-24-culvery-25-cooking-design.md`, plan `plans/2026-11-24-culvery-25-cooking.md`, branch `plan-25-cooking` (commits d1589b81..e316fa48). Plan 24 and 24b were merged to main first (fast-forward, ce3317ea, not pushed).
+- **Built:** three tasks, each reviewed clean; a tidy pass; a whole-branch review (no Critical or Important) and one fix wave, re-reviewed clean. The gate passes.
+- **Emulator (debug, upgraded from the version 4 database):** Add puts the recipe first with the Cooking tag and "3 still to buy" ("Not checked · 3 still to buy" for the page-text sample); ticking its items on the Shopping tab brings "Ready to cook"; Cooked shows "Taken off Cooking" with Undo, and Undo puts it back; Cooking is kept over a restart. No crash, no names in the log.
+- **Tablet (release e316fa48, mapping `culvery-notes/mappings/mapping-e316fa4.txt`):** installed with `-r`; the database upgraded, the twelve recipes and their photos show, and Culvery came back pinned (`mLockTaskModeState=PINNED`). No crash, no warnings.
+- **Not seen yet on the tablet:** two recipes that share an item; ticking from a phone; Cooked.
+- **Known and accepted:** Ready is worked out each time, so a same-named item put back on the list counts again; an add that can never be sent is dropped by the sync and so counts as bought; while the list has not been read since a cold start a cooking card counts everything it needs.
+- **Left for later (small):** the Recipes list re-reads every note when the shopping list changes (fine at this size); the font 1.3 cooking test doesn't assert the name; no test for the ink colour or the check mark.
+
 ## To check when the tablet is next plugged in
 - **Lost taps (Plan 11a walk-through, 2026-10-26):** on the emulator, a tap on Shopping's "Stop using the sample list" and one on Settings' Close seemed to do nothing the first time. Settings' Close overlapped Tablet lock (Plan 15a's fault 3). 15b's shorter list should clear it; not re-checked at font 1.3. The emulator was slow; check whether it happens on the tablet before treating it as a fault.
 - **Doorbell missed (2026-10-21, about 13:10):** the Ring doorbell was pressed but the tablet showed no ring and no motion. Pull logcat for Culvery's Ring listener around that time (notification received? card shown? chime?), check the Ring app's notification settings and the Plan 5 notification shapes, and whether the parental restrictions on the tablet were active then (they already cut Hue and the calendar in the evenings). A later ring the same day (about 16:20) came through fine, so it is intermittent, not a broken listener; compare the two in logcat. A third, unexplained ring event at about 18:03 the same day: read it in logcat too (what notification arrived, and what the tablet did with it).
