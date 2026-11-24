@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -28,10 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
@@ -145,8 +150,9 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                     Text(words, style = HhType.secondary, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
                 }
                 RecipeStatus.READY, RecipeStatus.EMPTY -> recipeDetails(row.serves, row.toBuy, row.unchecked)?.let { details ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (row.unchecked) HhIcon(Icons.HELP, size = ShoppingDimens.warning, tint = c.mute, modifier = Modifier.padding(end = 4.dp))
+                    if (row.unchecked) {
+                        NotCheckedDetails(details)
+                    } else {
                         Text(details, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -159,6 +165,32 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                 )
             }
         }
+    }
+}
+
+/** The mark and [details] on two lines at most; one line centres on the mark as the other details lines do, and a second wraps under the first. */
+@Composable
+private fun NotCheckedDetails(details: String) {
+    val c = Culvery.colors
+    val density = LocalDensity.current
+    // The words' first line once they wrap; null while they fit on one.
+    var firstLine by remember(details) { mutableStateOf<Dp?>(null) }
+    val wrapped = firstLine
+    Row(verticalAlignment = if (wrapped == null) Alignment.CenterVertically else Alignment.Top) {
+        val mark = Modifier.padding(end = 4.dp)
+        if (wrapped == null) {
+            HhIcon(Icons.HELP, size = ShoppingDimens.warning, tint = c.mute, modifier = mark)
+        } else {
+            Box(contentAlignment = Alignment.Center, modifier = mark.heightIn(min = wrapped)) {
+                HhIcon(Icons.HELP, size = ShoppingDimens.warning, tint = c.mute)
+            }
+        }
+        Text(
+            details, style = HhType.secondary, color = c.mute, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layout ->
+                firstLine = if (layout.lineCount > 1) with(density) { (layout.getLineBottom(0) - layout.getLineTop(0)).toDp() } else null
+            },
+        )
     }
 }
 

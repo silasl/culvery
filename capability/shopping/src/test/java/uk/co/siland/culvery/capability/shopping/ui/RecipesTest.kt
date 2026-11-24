@@ -407,7 +407,30 @@ class RecipesTest {
         compose.onNodeWithTag("recipe_row_2").assertTextEquals("Fish pie", "Couldn’t read")
         val input = textLayout(compose.onNode(hasText("Not checked · 4 to buy"), useUnmergedTree = true)).layoutInput
         assertThat(input.style.color).isEqualTo(mute)
-        assertThat(input.maxLines).isEqualTo(1)
+        assertThat(input.maxLines).isEqualTo(2)
+    }
+
+    @Test
+    fun anUncheckedCardsDetailsWrapRatherThanCutAtFontScale13() {
+        // Enough cards for three columns, as the recipe_cards baseline has.
+        val rows = listOf(
+            card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com"),
+            card("r2", "Tomato gnocchi bake", serves = "Serves 4", toBuy = 4, site = "example.com", unchecked = true),
+        ) + (3..10).map { card("r$it", "Dish $it", serves = "Serves 2", toBuy = 1, site = "example.com") }
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                WithFontScale(1.3f) {
+                    Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, {}, {}, {}) }
+                }
+            }
+        }
+
+        val unchecked = textLayout(compose.onNode(hasText("Not checked · 4 to buy"), useUnmergedTree = true))
+        // An ellipsis fits its box, so overflow alone can't show a cut.
+        assertThat((0 until unchecked.lineCount).none { unchecked.isLineEllipsized(it) }).isTrue()
+        assertThat(unchecked.hasVisualOverflow).isFalse()
+        assertThat(unchecked.layoutInput.maxLines).isEqualTo(2)
+        assertThat(textLayout(compose.onNode(hasText("Serves 6 · 9 to buy"), useUnmergedTree = true)).layoutInput.maxLines).isEqualTo(1)
     }
 
     private fun card(
