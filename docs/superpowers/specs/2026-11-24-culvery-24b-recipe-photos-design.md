@@ -80,7 +80,7 @@ Some sites (marionskitchen.com) declare a recipe in their data with a name and a
 
 ### 10.3 "Not checked"
 - A guessed recipe is taken in as any other, and the tablet remembers it is not checked (a table in `shopping.db`, by recipe and link; a migration). Nothing about it is written to the note: Plan 24 §5.1 stands.
-- **On its card:** a warning-toned mark and "Not checked" before the details ("Not checked · 15 to buy"), in `warn` if the house has that colour, else `mute`; TalkBack reads it.
+- **On its card:** a warning-toned mark and "Not checked" in place of the Serves line, before the count ("Not checked · 15 to buy", or "Not checked" with nothing to buy), so the count stays in view; Serves is left to the recipe's screen. In `warn` if the house has that colour, else `mute`; TalkBack reads it.
 - **On the recipe's screen:** a line, "Read from the page's text, so it may be wrong. Check it against the recipe; change it in {service} if it's wrong.", and a button, **Mark as checked**. Tapping it clears the mark on the tablet and the line goes; a toast says "Marked as checked". No PIN.
 - Editing stays where it is: the note, in the list's own app.
 - The mark goes with the recipe, with a changed link, and when Shopping is stopped or reconnected (then the recipe counts as checked: the tablet has nothing else to go on; accepted).

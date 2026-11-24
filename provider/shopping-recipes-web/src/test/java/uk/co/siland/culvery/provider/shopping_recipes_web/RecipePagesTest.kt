@@ -53,6 +53,13 @@ class RecipePagesTest {
     }
 
     @Test
+    fun aNestedListIsNotPartOfItsItemsLine() {
+        val recipe = recipesIn(page("text-ingredients-nested.html")).single()
+
+        assertThat(recipe.ingredients).containsExactly(readLine("2 leeks"), readLine("500g potatoes")).inOrder()
+    }
+
+    @Test
     fun aRecipeReadFromItsDataIsNotGuessed() {
         assertThat(recipesIn(page("graph.html")).single().guessed).isFalse()
     }

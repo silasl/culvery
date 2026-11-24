@@ -18,9 +18,9 @@ const val COULDNT_READ = "Couldn’t read"
 const val CANT_REACH = "Can’t reach"
 const val NOT_CHECKED = "Not checked"
 
-/** A card's details line: Not checked when [unchecked], the note's Serves line and how many lines are to buy; null when none. */
+/** A card's details line: the note's Serves line, or Not checked in its place when [unchecked], and how many lines are to buy; null when none. */
 fun recipeDetails(serves: String?, toBuy: Int, unchecked: Boolean): String? =
-    listOfNotNull(NOT_CHECKED.takeIf { unchecked }, serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
+    listOfNotNull(if (unchecked) NOT_CHECKED else serves, if (toBuy > 0) "$toBuy to buy" else null).joinToString(" · ").ifEmpty { null }
 
 fun notCheckedLine(service: String) = "Read from the page’s text, so it may be wrong. Check it against the recipe; change it in $service if it’s wrong."
 

@@ -402,10 +402,10 @@ class RecipesTest {
             }
         }
 
-        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Tomato gnocchi bake", "Not checked · Serves 4 · 4 to buy")
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Tomato gnocchi bake", "Not checked · 4 to buy")
         compose.onNodeWithTag("recipe_row_1").assertTextEquals("Toast", "Not checked")
         compose.onNodeWithTag("recipe_row_2").assertTextEquals("Fish pie", "Couldn’t read")
-        val input = textLayout(compose.onNode(hasText("Not checked · Serves 4 · 4 to buy"), useUnmergedTree = true)).layoutInput
+        val input = textLayout(compose.onNode(hasText("Not checked · 4 to buy"), useUnmergedTree = true)).layoutInput
         assertThat(input.style.color).isEqualTo(mute)
         assertThat(input.maxLines).isEqualTo(1)
     }

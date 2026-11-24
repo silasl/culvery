@@ -36,8 +36,9 @@ class RecipeWordsTest {
 
     @Test
     fun notCheckedLeadsTheDetails() {
-        assertThat(recipeDetails("Serves 4", 15, unchecked = true)).isEqualTo("Not checked · Serves 4 · 15 to buy")
+        assertThat(recipeDetails("Serves 4", 15, unchecked = true)).isEqualTo("Not checked · 15 to buy")
         assertThat(recipeDetails(null, 15, unchecked = true)).isEqualTo("Not checked · 15 to buy")
+        assertThat(recipeDetails("Serves 4", 0, unchecked = true)).isEqualTo("Not checked")
         assertThat(recipeDetails(null, 0, unchecked = true)).isEqualTo("Not checked")
     }
 

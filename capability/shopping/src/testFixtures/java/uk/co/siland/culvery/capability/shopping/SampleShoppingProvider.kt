@@ -69,6 +69,9 @@ class SampleShoppingProvider(
     /** A write or add of a recipe fails with [ListGoneException] unless the connection's config holds [recipesConfig], as Google's does. */
     var recipesNeedConfig: Boolean = false
 
+    /** A write of a recipe applies, then runs this before answering. */
+    var duringWriteRecipe: suspend () -> Unit = {}
+
     /** A read of the recipes takes its answer, then runs this before giving it. */
     var duringRecipes: suspend () -> Unit = {}
 
@@ -205,7 +208,10 @@ class SampleShoppingProvider(
         val at = openRecipes.indexOfFirst { it.id == id }
         if (at < 0) throw ItemGoneException()
         if (openRecipes[at].changedAt != readAt) return null
-        return openRecipes[at].copy(title = title, note = note, changedAt = now()).also { openRecipes[at] = it }
+        return openRecipes[at].copy(title = title, note = note, changedAt = now()).also {
+            openRecipes[at] = it
+            duringWriteRecipe()
+        }
     }
 
     override suspend fun addRecipe(conn: Connection, title: String, note: String): RecipeTask {

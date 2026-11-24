@@ -1113,22 +1113,16 @@ class RecipeIntakeTest : ShoppingTestBase() {
     fun aMarkAfterShoppingStoppedIsNotKept() = runTest {
         val rig = connected()
         rig.reader.pages[LINK] = found(guessed(beanStew))
-        rig.provider.recipeFromAPhone("", LINK)
-        // Holds the lock from the page read until the note is written, then stops Shopping, as Settings would.
-        rig.reader.onRead = {
-            backgroundScope.launch {
-                rig.lock.withLock {
-                    while (rig.provider.calls.none { it.startsWith("write") }) yield()
-                    rig.store.stop()
-                }
-            }
-        }
+        val task = rig.provider.recipeFromAPhone("", LINK)
+        // Stopped as the note is written: stop() clears every mark first, so a mark written after it would stay.
+        rig.provider.duringWriteRecipe = { rig.lock.withLock { rig.store.stop() } }
         advanceTimeBy(RECIPE_SETTLE_MS)
 
         rig.intake.check()
 
-        assertThat(rig.provider.calls.filter { it.startsWith("write") }).hasSize(1)
+        assertThat(rig.onPhone().single { it.id == task.id }.note).isEqualTo(beanStewNote)
         assertThat(rig.recipes.unchecked.first()).isEmpty()
+        assertThat(rig.recipes.recipesNow()).isEmpty()
     }
 
     @Test

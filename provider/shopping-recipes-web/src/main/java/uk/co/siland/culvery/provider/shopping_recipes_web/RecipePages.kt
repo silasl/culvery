@@ -52,7 +52,9 @@ private fun textIngredients(page: Document): List<ReadIngredient>? {
     val list = elements.subList(heading + 1, elements.size)
         .firstOrNull { it.normalName() in HEADINGS || it.normalName() == "ul" || it.normalName() == "ol" }
         ?.takeIf { it.normalName() !in HEADINGS } ?: return null
-    val lines = list.children().filter { it.normalName() == "li" }.map { it.text().trim() }.filter { it.isNotEmpty() }
+    val lines = list.children().filter { it.normalName() == "li" }
+        .map { item -> item.clone().also { it.select("ul, ol").remove() }.text().trim() }
+        .filter { it.isNotEmpty() }
     if (lines.size !in TEXT_LINES_MIN..TEXT_LINES_MAX || lines.any { it.length > TEXT_LINE_MAX_CHARS }) return null
     return lines.map { readLine(it) }
 }
