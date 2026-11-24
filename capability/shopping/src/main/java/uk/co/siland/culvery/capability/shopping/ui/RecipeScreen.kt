@@ -55,6 +55,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.addedFrom
 import uk.co.siland.culvery.capability.shopping.recipes.cantReachSite
 import uk.co.siland.culvery.capability.shopping.recipes.couldntRead
 import uk.co.siland.culvery.capability.shopping.recipes.listFull
+import uk.co.siland.culvery.capability.shopping.recipes.needed
 import uk.co.siland.culvery.capability.shopping.recipes.noIngredients
 import uk.co.siland.culvery.capability.shopping.recipes.notCheckedLine
 import uk.co.siland.culvery.capability.shopping.recipes.ticked
@@ -236,7 +237,7 @@ internal fun RecipeScreenHost(
             if (adding) return@RecipeScreen
             val ticked = shown.ticked(picked)
             val names = ticked.map { it.name }
-            val needs = (ticked + shown.toBuy.filter { it.onList }).mapTo(HashSet()) { it.key }
+            val needs = shown.needed(picked)
             adding = true
             scope.launch {
                 when (val result = actions.addFromRecipe(names)) {

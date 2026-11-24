@@ -239,18 +239,14 @@ class RecipeStoreTest {
 
     @Test
     fun restorePutsTheRowBack() = runTest {
-        store.saveRead(listOf(task("a")))
-        store.cook("a", "l", setOf("milk"), 100)
-        val row = store.cooked("a")!!
+        val row = cookedA()
         store.restoreCooking(row)
         assertThat(store.cooking.first()).containsExactly(row)
     }
 
     @Test
     fun restoreDoesNothingWhenTheRecipeIsGone() = runTest {
-        store.saveRead(listOf(task("a")))
-        store.cook("a", "l", setOf("milk"), 100)
-        val row = store.cooked("a")!!
+        val row = cookedA()
         store.saveRead(emptyList())
         store.restoreCooking(row)
         assertThat(store.cooking.first()).isEmpty()
@@ -258,9 +254,7 @@ class RecipeStoreTest {
 
     @Test
     fun restoreDoesNothingWhenItIsCookingAgain() = runTest {
-        store.saveRead(listOf(task("a")))
-        store.cook("a", "l", setOf("milk"), 100)
-        val row = store.cooked("a")!!
+        val row = cookedA()
         store.cook("a", "l", setOf("eggs"), 500)
         store.restoreCooking(row)
         assertThat(store.cooking.first()).containsExactly(Cooking("a", "l", 500, setOf("eggs")))
@@ -281,6 +275,12 @@ class RecipeStoreTest {
         store.cook("a", null, setOf("x"), 100)
         store.cook("b", null, setOf("x"), 100)
         assertThat(store.cooking.first().map { it.id }).containsExactly("a", "b", "c").inOrder()
+    }
+
+    private suspend fun cookedA(): Cooking {
+        store.saveRead(listOf(task("a")))
+        store.cook("a", "l", setOf("milk"), 100)
+        return store.cooked("a")!!
     }
 
     private suspend fun fill() {

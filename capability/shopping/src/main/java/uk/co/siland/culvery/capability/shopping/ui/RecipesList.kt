@@ -141,8 +141,9 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                 .heightIn(min = side)
                 .padding(horizontal = ShoppingDimens.recipeWordsPaddingH, vertical = ShoppingDimens.recipeWordsPaddingV),
         ) {
-            val stillToBuy = row.stillToBuy?.takeIf { row.status == RecipeStatus.READY }
-            if (stillToBuy != null) CookingTag("recipe_cooking_$index")
+            val stillToBuy = row.stillToBuy
+            val cooking = stillToBuy != null
+            if (cooking) CookingTag("recipe_cooking_$index")
             Text(
                 row.title, style = HhType.body.copy(fontSize = ShoppingDimens.recipeName, fontWeight = FontWeight.W600), color = c.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -167,7 +168,7 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                 }
             }
             // The site is for the eye; TalkBack reads the name and the details.
-            if (stillToBuy == null) row.site?.let {
+            if (!cooking) row.site?.let {
                 Text(
                     it, style = HhType.label.copy(fontWeight = FontWeight.W400), color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clearAndSetSemantics {},
@@ -198,10 +199,9 @@ private fun CookingState(stillToBuy: Int, unchecked: Boolean, tag: String) {
     val words = cookingDetails(stillToBuy, unchecked)
     when {
         unchecked -> NotCheckedDetails(words, Modifier.testTag(tag))
-        stillToBuy > 0 -> Text(words, style = HhType.secondary, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
-            HhIcon(Icons.CHECK, size = ShoppingDimens.warning, tint = c.accent, modifier = Modifier.padding(end = 4.dp))
-            Text(words, style = HhType.secondary, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
+            if (stillToBuy == 0) HhIcon(Icons.CHECK, size = ShoppingDimens.warning, tint = c.accent, modifier = Modifier.padding(end = 4.dp))
+            Text(words, style = HhType.secondary, color = if (stillToBuy > 0) c.ink else c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
         }
     }
 }

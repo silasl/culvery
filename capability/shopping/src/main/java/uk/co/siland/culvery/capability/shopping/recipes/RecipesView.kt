@@ -14,7 +14,7 @@ import uk.co.siland.culvery.core.plugin.textKey
 
 enum class RecipeStatus { READY, READING, UNREADABLE, CANT_REACH, EMPTY }
 
-/** A card on the list: [serves] is the note's Serves line, [toBuy] the lines to buy, [photo] the kept picture's file when there is one, [unchecked] when it was read from its page's text and no one has checked it, [stillToBuy] how many of the items it is cooking for are open on the list now (null when it is not cooking). */
+/** A card on the list: [serves] is the note's Serves line, [toBuy] the lines to buy, [photo] the kept picture's file when there is one, [unchecked] when it was read from its page's text and no one has checked it, [stillToBuy] how many of the items it is cooking for are open on the list now (null unless it is cooking and [status] is READY). */
 data class RecipeRow(
     val id: String,
     val title: String,
@@ -54,6 +54,11 @@ data class RecipeDetail(
 /** The lines [chosen] ticks and Add would add, in the recipe's order: a line open on the list already is never one. */
 internal fun RecipeDetail.ticked(chosen: Set<String>): List<RecipeLine> = (toBuy + cupboard).filter { !it.onList && it.key in chosen }
 
+/** What the recipe needs once [chosen] is added: the lines Add adds and the to-buy lines open on the list already. */
+internal fun RecipeDetail.needed(chosen: Set<String>): Set<String> = (ticked(chosen) + toBuy.filter { it.onList }).mapTo(HashSet()) { it.key }
+
+private data class Marks(val unchecked: Map<String, String>, val cooking: List<Cooking>, val open: Set<String>)
+
 /** The tablet's copy of the recipes as the list and a recipe's screen show them (24 §5.6). */
 @Singleton
 class RecipesView @Inject constructor(
@@ -72,31 +77,29 @@ class RecipesView @Inject constructor(
         .map { list -> list?.items.orEmpty().filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) } }
         .distinctUntilChanged()
 
-    private val marks: Flow<Triple<Map<String, String>, List<Cooking>, Set<String>>> = combine(recipes.unchecked, recipes.cooking, openKeys, ::Triple)
+    private val marks: Flow<Marks> = combine(recipes.unchecked, recipes.cooking, openKeys, ::Marks)
 
-    private val tasksAndMarks: Flow<Pair<List<RecipeTask>, Triple<Map<String, String>, List<Cooking>, Set<String>>>> = combine(recipes.recipes, marks, ::Pair)
-
-    val state: Flow<RecipesState> = combine(tasksAndMarks, recipes.failures, intake.reading, recipes.listGone, keptPhotos) { (tasks, marks), failures, reading, gone, photos ->
+    val state: Flow<RecipesState> = combine(combine(recipes.recipes, marks, ::Pair), recipes.failures, intake.reading, recipes.listGone, keptPhotos) { (tasks, marks), failures, reading, gone, photos ->
         val (unchecked, cooking, open) = marks
-        val joined = cooking.associateBy { it.id }
         val rows = tasks.map { task ->
             val note = parseNote(task.title, task.note)
             val site = note.site()
             val title = titleOf(task, site)
+            val status = statusOf(task.id, note, failures[task.id], reading)
             RecipeRow(
-                task.id, title, statusOf(task.id, note, failures[task.id], reading),
+                task.id, title, status,
                 serves = note.serves, toBuy = note.ingredients.count { !it.cupboard }, site = site?.takeIf { it != title },
                 photo = if (photos[task.id]?.keptFor(note.link) == true) photoFiles.file(task.id) else null,
                 unchecked = isUnchecked(task.id, note, unchecked),
-                stillToBuy = joined[task.id]?.takeIf { it.link == note.link }?.needs?.count { it in open },
+                stillToBuy = cooking.forNote(task.id, note)?.takeIf { status == RecipeStatus.READY }?.needs?.count { it in open },
             )
         }
-        val (cookingRows, rest) = rows.partition { it.stillToBuy != null }
-        RecipesState(cookingRows.sortedBy { joined.getValue(it.id).joinedAtMillis } + rest, gone)
+        val joinedOrder = cooking.withIndex().associate { it.value.id to it.index }
+        RecipesState(rows.sortedBy { row -> if (row.stillToBuy != null) joinedOrder.getValue(row.id) else Int.MAX_VALUE }, gone)
     }.distinctUntilChanged()
 
     /** [id]'s screen; null once the recipe is gone. */
-    fun detail(id: String): Flow<RecipeDetail?> = combine(recipes.recipes, recipes.failures, intake.reading, openKeys, combine(recipes.unchecked, recipes.cooking, ::Pair)) { tasks, failures, reading, open, (unchecked, cooking) ->
+    fun detail(id: String): Flow<RecipeDetail?> = combine(recipes.recipes, recipes.failures, intake.reading, marks) { tasks, failures, reading, (unchecked, cooking, open) ->
         val task = tasks.firstOrNull { it.id == id } ?: return@combine null
         val note = parseNote(task.title, task.note)
         val cupboard = note.ingredients.filter { it.cupboard }
@@ -110,7 +113,7 @@ class RecipesView @Inject constructor(
             toBuy = note.toBuy().map { it.lineFor(open) },
             cupboard = cupboard.map { it.lineFor(open) },
             unchecked = isUnchecked(task.id, note, unchecked),
-            cooking = cooking.any { it.id == task.id && it.link == note.link },
+            cooking = cooking.forNote(task.id, note) != null,
         )
     }.distinctUntilChanged()
 
@@ -131,6 +134,9 @@ class RecipesView @Inject constructor(
 
 /** A mark counts only for the link the recipe was read from. */
 private fun isUnchecked(id: String, note: RecipeNote, unchecked: Map<String, String>): Boolean = note.link != null && unchecked[id] == note.link
+
+/** A cooking row counts only for the link the recipe was read from. */
+private fun List<Cooking>.forNote(id: String, note: RecipeNote): Cooking? = firstOrNull { it.id == id && it.link == note.link }
 
 private fun RecipeNote.toBuy() = ingredients.filter { !it.cupboard }
 

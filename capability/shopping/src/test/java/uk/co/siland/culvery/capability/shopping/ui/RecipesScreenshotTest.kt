@@ -72,8 +72,8 @@ class RecipesScreenshotTest {
 
     private fun card(
         id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
-        photo: String? = null, unchecked: Boolean = false,
-    ) = RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File), unchecked, stillToBuy = null)
+        photo: String? = null, unchecked: Boolean = false, stillToBuy: Int? = null,
+    ) = RecipeRow(id, title, status, serves, toBuy, site, photo?.let(::File), unchecked, stillToBuy)
 
     private val cards = listOf(
         card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green"),
@@ -92,11 +92,10 @@ class RecipesScreenshotTest {
 
     private val cookingCards = RecipesState(
         listOf(
-            card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green").copy(stillToBuy = 3),
-            card("r2", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com", photo = "orange").copy(stillToBuy = 0),
-            card("r10", "Tomato gnocchi bake", serves = "Serves 4", toBuy = 4, site = "example.com", photo = "red", unchecked = true).copy(stillToBuy = 2),
-            card("r8", "One pot spiced chickpea, sweet potato and spinach stew with coconut and lime", serves = "Serves 4", toBuy = 1, site = "example.com")
-                .copy(stillToBuy = 1),
+            card("r1", "Easy chilli con carne", serves = "Serves 6", toBuy = 9, site = "example.com", photo = "green", stillToBuy = 3),
+            card("r2", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com", photo = "orange", stillToBuy = 0),
+            card("r10", "Tomato gnocchi bake", serves = "Serves 4", toBuy = 4, site = "example.com", photo = "red", unchecked = true, stillToBuy = 2),
+            card("r8", "One pot spiced chickpea, sweet potato and spinach stew with coconut and lime", serves = "Serves 4", toBuy = 1, site = "example.com", stillToBuy = 1),
             card("r3", "Cheese on toast", toBuy = 3),
             card("r9", "Lentil soup", serves = "Serves 2", site = "example.com", photo = "green"),
         ),
@@ -146,7 +145,7 @@ class RecipesScreenshotTest {
 
     private val cookingChilli = chilli.copy(cooking = true)
 
-    private val unreadable =RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList(), unchecked = false, cooking = false)
+    private val unreadable = RecipeDetail("r4", "Fish pie", null, "example.com", RecipeStatus.UNREADABLE, emptyList(), emptyList(), unchecked = false, cooking = false)
     private val noIngredients = RecipeDetail("r7", "Cheese on toast", null, null, RecipeStatus.EMPTY, emptyList(), emptyList(), unchecked = false, cooking = false)
 
     private val gnocchi = RecipeDetail(
@@ -171,7 +170,7 @@ class RecipesScreenshotTest {
     @Test fun cardsCookingAtFont13Light() = list("recipe_cards_cooking_font13", false, cookingCards, fontScale = 1.3f)
     @Test fun recipeCookingDark() = recipe("recipe_cooking", true, cookingChilli)
     @Test fun recipeCookingLight() = recipe("recipe_cooking", false, cookingChilli)
-    @Test fun oneCardDark()= list("recipe_card_one", true, RecipesState(few.rows.take(1), listGone = false))
+    @Test fun oneCardDark() = list("recipe_card_one", true, RecipesState(few.rows.take(1), listGone = false))
     @Test fun oneCardLight() = list("recipe_card_one", false, RecipesState(few.rows.take(1), listGone = false))
     @Test fun recipesGoneDark() = list("recipes_gone", true, few.copy(listGone = true))
     @Test fun recipesGoneLight() = list("recipes_gone", false, few.copy(listGone = true))

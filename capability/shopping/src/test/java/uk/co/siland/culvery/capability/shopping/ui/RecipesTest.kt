@@ -497,6 +497,9 @@ class RecipesTest {
         val state = unmerged("recipe_state_0").getUnclippedBoundsInRoot()
         assertThat(tag.top).isAtLeast(card.top)
         assertThat(state.bottom).isAtMost(card.bottom)
+        val stateText = textLayout(unmerged("recipe_state_0"))
+        assertThat(stateText.lineCount).isEqualTo(1)
+        assertThat(stateText.isLineEllipsized(0)).isFalse()
     }
 
     private fun screen(cooking: Boolean) {

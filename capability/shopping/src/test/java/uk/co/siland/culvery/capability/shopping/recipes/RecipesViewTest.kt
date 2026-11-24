@@ -117,6 +117,20 @@ class RecipesViewTest : ShoppingTestBase() {
     }
 
     @Test
+    fun neededIsTheTickedLinesAndTheToBuyLinesAlreadyOnTheList() {
+        fun line(name: String, onList: Boolean = false) = RecipeLine(name, "", onList, name.lowercase())
+        val detail = RecipeDetail(
+            "r1", "Bean stew", null, null, RecipeStatus.READY,
+            toBuy = listOf(line("Butter beans"), line("Leeks", onList = true), line("Crème fraîche")),
+            cupboard = listOf(line("Olive oil"), line("Salt", onList = true)),
+            unchecked = false,
+            cooking = false,
+        )
+
+        assertThat(detail.needed(setOf("butter beans", "olive oil", "salt"))).containsExactly("butter beans", "olive oil", "leeks")
+    }
+
+    @Test
     fun tickedIsTheChosenLinesNotOnTheListInTheRecipesOrder() {
         fun line(name: String, onList: Boolean = false) = RecipeLine(name, "", onList, name.lowercase())
         val detail = RecipeDetail(
@@ -241,6 +255,10 @@ class RecipesViewTest : ShoppingTestBase() {
         assertThat(rows[1].site).isEqualTo("example.com")
     }
 
+    private suspend fun Wired.awaitStillToBuy(n: Int?) {
+        view.state.first { it.rows.single().stillToBuy == n }
+    }
+
     private suspend fun Wired.stew(needs: Set<String> = setOf("butter beans", "leeks")) {
         rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nButter beans (2 tins)\nLeeks (2)")))
         view.cook("r1", needs)
@@ -252,9 +270,9 @@ class RecipesViewTest : ShoppingTestBase() {
         w.rig.onTheList("Leeks")
         w.stew()
 
-        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+        w.awaitStillToBuy(1)
         w.rig.onTheList("Leeks", "Butter beans")
-        assertThat(w.view.state.first { it.rows.single().stillToBuy == 2 }.rows.single().stillToBuy).isEqualTo(2)
+        w.awaitStillToBuy(2)
     }
 
     @Test
@@ -280,7 +298,7 @@ class RecipesViewTest : ShoppingTestBase() {
 
         w.rig.onTheList("Leeks")
 
-        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+        w.awaitStillToBuy(1)
     }
 
     @Test
@@ -293,7 +311,7 @@ class RecipesViewTest : ShoppingTestBase() {
 
         w.rig.onTheList("LEEKS")
 
-        assertThat(w.view.state.first { it.rows.single().stillToBuy == 1 }.rows.single().stillToBuy).isEqualTo(1)
+        w.awaitStillToBuy(1)
     }
 
     @Test
@@ -317,8 +335,23 @@ class RecipesViewTest : ShoppingTestBase() {
         w.stew()
         w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link-2\nButter beans (2 tins)")))
 
-        assertThat(w.view.state.first { it.rows.single().site != null }.rows.single().stillToBuy).isNull()
+        w.view.state.first { it.rows.single().toBuy == 1 }
+        w.awaitStillToBuy(null)
         assertThat(w.view.detail("r1").first()!!.cooking).isFalse()
+    }
+
+    @Test
+    fun aCookingRecipeThatIsNotReadyHasNoCountAndKeepsItsPlace() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)"), task("r2", "Fish pie", "Cod (2)")))
+        w.view.cook("r2", setOf("cod"))
+        w.view.state.first { s -> s.rows.map { it.id } == listOf("r2", "r1") }
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "Butter beans (2 tins)"), task("r2", "Fish pie", "")))
+
+        val rows = w.view.state.first { s -> s.rows.last().status == RecipeStatus.EMPTY }.rows
+
+        assertThat(rows.map { it.id }).containsExactly("r1", "r2").inOrder()
+        assertThat(rows.map { it.stillToBuy }).containsExactly(null, null).inOrder()
     }
 
     @Test
@@ -330,7 +363,7 @@ class RecipesViewTest : ShoppingTestBase() {
         w.view.cook("r1", setOf("butter beans"))
 
         assertThat(w.rig.recipes.cooking.first().single().link).isNull()
-        assertThat(w.view.state.first { it.rows.single().stillToBuy != null }.rows.single().stillToBuy).isEqualTo(1)
+        w.awaitStillToBuy(1)
     }
 
     @Test
@@ -343,7 +376,7 @@ class RecipesViewTest : ShoppingTestBase() {
         assertThat(w.view.state.first { it.rows.single().stillToBuy == null }.rows).hasSize(1)
         w.view.restoreCooking(row)
 
-        assertThat(w.view.state.first { it.rows.single().stillToBuy != null }.rows.single().stillToBuy).isEqualTo(2)
+        w.awaitStillToBuy(2)
         assertThat(w.rig.recipes.cooking.first().single()).isEqualTo(row)
     }
 

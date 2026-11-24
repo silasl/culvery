@@ -127,6 +127,10 @@ private fun RecipeEntity.toTask() = RecipeTask(id, title, note, Instant.ofEpochM
 
 private fun String.toKeys(): List<String> = if (isEmpty()) emptyList() else split("\n")
 
+private fun Set<String>.toKeysColumn() = joinToString("\n")
+
+private fun Cooking.toEntity() = RecipeCookingEntity(id, link, joinedAtMillis, needs.toKeysColumn())
+
 private fun RecipeCookingEntity.toCooking() = Cooking(id, link, joinedAtMillis, keys.toKeys().toSet())
 
 private fun List<RecipePhotoEntity>.toPhotos() = associate { it.id to RecipePhoto(it.link, it.kept, it.atMillis) }
