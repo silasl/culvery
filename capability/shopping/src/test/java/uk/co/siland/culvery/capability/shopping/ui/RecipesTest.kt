@@ -48,6 +48,8 @@ import uk.co.siland.culvery.capability.shopping.QueuedKind
 import uk.co.siland.culvery.capability.shopping.ShoppingHealth
 import uk.co.siland.culvery.capability.shopping.ShoppingItem
 import uk.co.siland.culvery.capability.shopping.recipes.PageFailure
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeDetail
+import uk.co.siland.culvery.capability.shopping.recipes.RecipeLine
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeRow
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStatus
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesState
@@ -56,6 +58,7 @@ import uk.co.siland.culvery.core.plugin.LocalOverlayHost
 import uk.co.siland.culvery.core.plugin.LocalShellNavigator
 import uk.co.siland.culvery.core.plugin.test.RecordingNavigator
 import uk.co.siland.culvery.core.plugin.test.TestOverlay
+import uk.co.siland.culvery.core.plugin.textKey
 import uk.co.siland.culvery.core.ui.Culvery
 import uk.co.siland.culvery.core.ui.CulveryTheme
 import uk.co.siland.culvery.core.ui.WithFontScale
@@ -437,6 +440,129 @@ class RecipesTest {
         id: String, title: String, status: RecipeStatus = RecipeStatus.READY, serves: String? = null, toBuy: Int = 0, site: String? = null,
         photo: File? = null, unchecked: Boolean = false,
     ) = RecipeRow(id, title, status, serves, toBuy, site, photo, unchecked, stillToBuy = null)
+
+    private fun showRows(rows: List<RecipeRow>, fontScale: Float = 1f) {
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                WithFontScale(fontScale) {
+                    Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, {}, {}, {}) }
+                }
+            }
+        }
+    }
+
+    private fun unmerged(tag: String) = compose.onNode(hasTestTag(tag), useUnmergedTree = true)
+
+    @Test
+    fun aCookingCardShowsItsTagAndCountAndNoSite() {
+        showRows(listOf(card("r1", "Bean stew", serves = "Serves 4", toBuy = 5, site = "example.com").copy(stillToBuy = 3)))
+
+        unmerged("recipe_cooking_0").assertTextEquals("Cooking")
+        unmerged("recipe_state_0").assertTextEquals("3 still to buy")
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Cooking", "Bean stew", "3 still to buy")
+        assertThat(compose.onAllNodes(hasText("example.com"), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+    }
+
+    @Test
+    fun aReadyCookingCardSaysReadyToCook() {
+        var accent = Color.Unspecified
+        val rows = listOf(card("r1", "Bean stew").copy(stillToBuy = 0), card("r2", "Fish pie", unchecked = true).copy(stillToBuy = 0))
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                accent = Culvery.colors.accent
+                Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) { RecipesList(RecipesState(rows, listGone = false), SERVICE, {}, {}, {}) }
+            }
+        }
+
+        unmerged("recipe_state_0").assertTextEquals("Ready to cook")
+        assertThat(textLayout(unmerged("recipe_state_0")).layoutInput.style.color).isEqualTo(accent)
+        unmerged("recipe_state_1").assertTextEquals("Not checked · Ready to cook")
+    }
+
+    @Test
+    fun aCardNotCookingHasNoTag() {
+        showRows(listOf(card("r1", "Bean stew", serves = "Serves 4", toBuy = 2, site = "example.com")))
+
+        assertThat(exists("recipe_cooking_0")).isFalse()
+        assertThat(compose.onAllNodes(hasTestTag("recipe_state_0"), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        compose.onNodeWithTag("recipe_row_0").assertTextEquals("Bean stew", "Serves 4 · 2 to buy")
+    }
+
+    @Test
+    fun aCookingTagKeepsItsCardWholeAtFontScale13WithATwoLineName() {
+        showRows(listOf(card("r1", "One pot spiced chickpea, sweet potato and spinach stew with coconut and lime").copy(stillToBuy = 12)), fontScale = 1.3f)
+
+        val card = compose.onNodeWithTag("recipe_row_0").getUnclippedBoundsInRoot()
+        val tag = unmerged("recipe_cooking_0").getUnclippedBoundsInRoot()
+        val state = unmerged("recipe_state_0").getUnclippedBoundsInRoot()
+        assertThat(tag.top).isAtLeast(card.top)
+        assertThat(state.bottom).isAtMost(card.bottom)
+    }
+
+    private fun screen(cooking: Boolean) {
+        val detail = RecipeDetail(
+            "r1", "Chilli", null, null, RecipeStatus.READY, toBuy = listOf(RecipeLine("Onions", "2", false, textKey("Onions"))),
+            cupboard = emptyList(), unchecked = false, cooking = cooking,
+        )
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                Box(Modifier.size(TAB_WIDTH, TAB_HEIGHT)) {
+                    RecipeScreen(detail, SERVICE, emptySet(), onFlip = {}, adding = false, onAdd = {}, onTryAgain = {}, onMarkChecked = {}, onCooked = {}, onClose = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cookedShowsOnlyWhileCooking() {
+        screen(cooking = true)
+        compose.onNodeWithTag("recipe_cooked").assertTextEquals("Cooked")
+    }
+
+    @Test
+    fun cookedIsAbsentWhenNotCooking() {
+        screen(cooking = false)
+        assertThat(exists("recipe_cooked")).isFalse()
+    }
+
+    @Test
+    fun tappingCookedTakesItOffAndUndoPutsItBack() {
+        val rig = rig()
+        rig.recipe("Chilli", CHILLI)
+        val id = runBlocking { rig.recipes.recipesNow().single().id }
+        runBlocking { rig.recipesView.cook(id, setOf(textKey("Onions"))) }
+        show(rig)
+        openRecipe()
+        waitForTag("recipe_cooked")
+
+        compose.onNodeWithTag("recipe_cooked").performClick()
+
+        compose.waitFor { runBlocking { rig.recipes.cooking.first() }.isEmpty() }
+        compose.waitFor { rig.toasts.messages.isNotEmpty() }
+        assertThat(rig.toasts.messages).containsExactly("Taken off Cooking")
+        assertThat(exists("recipe_screen")).isTrue()
+        compose.waitFor { !exists("recipe_cooked") }
+
+        rig.toasts.actions.single()!!.also { assertThat(it.label).isEqualTo("Undo") }.onClick()
+        compose.waitFor { runBlocking { rig.recipes.cooking.first() }.size == 1 }
+        compose.waitFor { exists("recipe_cooked") }
+    }
+
+    @Test
+    fun addJoinsWithTheTickedLinesAndTheOnesAlreadyOnTheList() {
+        val rig = rig()
+        rig.onTheList("onions")
+        rig.recipe("Stew", "https://example.com/stew\n\nBeef mince (500g)\nOnions (2)\nCarrots (3)")
+        show(rig)
+        openRecipe()
+        // Beef mince is left off; Onions is on the list already; Carrots is ticked.
+        compose.onNodeWithTag("recipe_buy_0").performClick()
+        compose.onNodeWithTag("recipe_add").assertTextEquals("Add 1 to the list").performClick()
+
+        waitForTag("shopping_field")
+        compose.waitFor { runBlocking { rig.recipes.cooking.first() }.isNotEmpty() }
+        assertThat(runBlocking { rig.recipes.cooking.first() }.single().needs).containsExactly(textKey("Carrots"), textKey("Onions"))
+    }
 
     private fun showList(rows: List<RecipeRow>, onOpen: (RecipeRow) -> Unit = {}, source: RecipePhotoSource = RecipePhotoSource { null }) {
         compose.setContent {

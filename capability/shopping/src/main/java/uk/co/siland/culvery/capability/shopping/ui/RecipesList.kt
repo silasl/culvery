@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.co.siland.culvery.capability.shopping.recipes.CANT_REACH
 import uk.co.siland.culvery.capability.shopping.recipes.CLOSE
+import uk.co.siland.culvery.capability.shopping.recipes.COOKING
 import uk.co.siland.culvery.capability.shopping.recipes.COULDNT_READ
 import uk.co.siland.culvery.capability.shopping.recipes.MAKE_RECIPES_LIST
 import uk.co.siland.culvery.capability.shopping.recipes.READING
@@ -53,6 +55,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.RecipeRow
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStatus
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesState
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
+import uk.co.siland.culvery.capability.shopping.recipes.cookingDetails
 import uk.co.siland.culvery.capability.shopping.recipes.recipeDetails
 import uk.co.siland.culvery.capability.shopping.recipes.recipesEmpty
 import uk.co.siland.culvery.capability.shopping.recipes.recipesHint
@@ -138,6 +141,8 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                 .heightIn(min = side)
                 .padding(horizontal = ShoppingDimens.recipeWordsPaddingH, vertical = ShoppingDimens.recipeWordsPaddingV),
         ) {
+            val stillToBuy = row.stillToBuy?.takeIf { row.status == RecipeStatus.READY }
+            if (stillToBuy != null) CookingTag("recipe_cooking_$index")
             Text(
                 row.title, style = HhType.body.copy(fontSize = ShoppingDimens.recipeName, fontWeight = FontWeight.W600), color = c.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -149,16 +154,20 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
                     val words = if (row.status == RecipeStatus.UNREADABLE) COULDNT_READ else CANT_REACH
                     Text(words, style = HhType.secondary, color = c.danger, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
                 }
-                RecipeStatus.READY, RecipeStatus.EMPTY -> recipeDetails(row.serves, row.toBuy, row.unchecked)?.let { details ->
-                    if (row.unchecked) {
-                        NotCheckedDetails(details)
-                    } else {
-                        Text(details, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RecipeStatus.READY, RecipeStatus.EMPTY -> if (stillToBuy != null) {
+                    CookingState(stillToBuy, row.unchecked, "recipe_state_$index")
+                } else {
+                    recipeDetails(row.serves, row.toBuy, row.unchecked)?.let { details ->
+                        if (row.unchecked) {
+                            NotCheckedDetails(details)
+                        } else {
+                            Text(details, style = HhType.secondary, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
             // The site is for the eye; TalkBack reads the name and the details.
-            row.site?.let {
+            if (stillToBuy == null) row.site?.let {
                 Text(
                     it, style = HhType.label.copy(fontWeight = FontWeight.W400), color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clearAndSetSemantics {},
@@ -168,9 +177,38 @@ private fun RecipeCard(row: RecipeRow, index: Int, tag: String, onOpen: () -> Un
     }
 }
 
+@Composable
+private fun CookingTag(tag: String) {
+    val c = Culvery.colors
+    Text(
+        COOKING, style = HhType.label.copy(fontSize = ShoppingDimens.cookingTagText, fontWeight = FontWeight.W700), color = c.accent, maxLines = 1,
+        modifier = Modifier
+            .padding(bottom = ShoppingDimens.cookingTagGap)
+            .clip(CircleShape)
+            .background(c.accentSoft)
+            .padding(ShoppingDimens.cookingTagPaddingH, ShoppingDimens.cookingTagPaddingV)
+            .testTag(tag),
+    )
+}
+
+/** How many items are still to buy, or Ready to cook in `accent` with a tick; Not checked takes the mark and `mute` of the other details lines. */
+@Composable
+private fun CookingState(stillToBuy: Int, unchecked: Boolean, tag: String) {
+    val c = Culvery.colors
+    val words = cookingDetails(stillToBuy, unchecked)
+    when {
+        unchecked -> NotCheckedDetails(words, Modifier.testTag(tag))
+        stillToBuy > 0 -> Text(words, style = HhType.secondary, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            HhIcon(Icons.CHECK, size = ShoppingDimens.warning, tint = c.accent, modifier = Modifier.padding(end = 4.dp))
+            Text(words, style = HhType.secondary, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(tag))
+        }
+    }
+}
+
 /** The mark and [details] on two lines at most; one line centres on the mark as the other details lines do, and a second wraps under the first. */
 @Composable
-private fun NotCheckedDetails(details: String) {
+private fun NotCheckedDetails(details: String, textModifier: Modifier = Modifier) {
     val c = Culvery.colors
     val density = LocalDensity.current
     // The words' first line once they wrap; null while they fit on one.
@@ -186,7 +224,7 @@ private fun NotCheckedDetails(details: String) {
             }
         }
         Text(
-            details, style = HhType.secondary, color = c.mute, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            details, style = HhType.secondary, color = c.mute, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = textModifier,
             onTextLayout = { layout ->
                 firstLine = if (layout.lineCount > 1) with(density) { (layout.getLineBottom(0) - layout.getLineTop(0)).toDp() } else null
             },

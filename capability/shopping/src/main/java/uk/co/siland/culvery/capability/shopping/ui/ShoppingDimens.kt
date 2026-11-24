@@ -44,6 +44,12 @@ internal object ShoppingDimens {
     val recipeWordsPaddingV = 10.dp
     val recipeBowl = 34.dp
 
+    // The Cooking tag above a cooking card's name.
+    val cookingTagText = 12.sp
+    val cookingTagPaddingH = 9.dp
+    val cookingTagPaddingV = 2.dp
+    val cookingTagGap = 4.dp
+
     // A recipe's screen: each group's head 8 above its rows, the groups 20 apart.
     val groupHeadGap = 8.dp
     val groupGap = 20.dp

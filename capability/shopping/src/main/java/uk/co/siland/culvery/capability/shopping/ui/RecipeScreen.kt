@@ -30,8 +30,11 @@ import kotlinx.coroutines.launch
 import uk.co.siland.culvery.capability.shopping.RecipeAdd
 import uk.co.siland.culvery.capability.shopping.ShoppingActions
 import uk.co.siland.culvery.capability.shopping.ShownItem
+import uk.co.siland.culvery.capability.shopping.TICK_UNDO_MS
+import uk.co.siland.culvery.capability.shopping.UNDO
 import uk.co.siland.culvery.capability.shopping.recipes.ALREADY_ON_LIST
 import uk.co.siland.culvery.capability.shopping.recipes.CLOSE
+import uk.co.siland.culvery.capability.shopping.recipes.COOKED
 import uk.co.siland.culvery.capability.shopping.recipes.CUPBOARD
 import uk.co.siland.culvery.capability.shopping.recipes.CUPBOARD_HINT
 import uk.co.siland.culvery.capability.shopping.recipes.MARKED_AS_CHECKED
@@ -43,6 +46,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.RecipeIntake
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeLine
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeStatus
 import uk.co.siland.culvery.capability.shopping.recipes.RecipesView
+import uk.co.siland.culvery.capability.shopping.recipes.TAKEN_OFF_COOKING
 import uk.co.siland.culvery.capability.shopping.recipes.TO_BUY
 import uk.co.siland.culvery.capability.shopping.recipes.TO_BUY_HINT
 import uk.co.siland.culvery.capability.shopping.recipes.TRY_AGAIN
@@ -54,6 +58,7 @@ import uk.co.siland.culvery.capability.shopping.recipes.listFull
 import uk.co.siland.culvery.capability.shopping.recipes.noIngredients
 import uk.co.siland.culvery.capability.shopping.recipes.notCheckedLine
 import uk.co.siland.culvery.capability.shopping.recipes.ticked
+import uk.co.siland.culvery.core.plugin.ToastAction
 import uk.co.siland.culvery.core.plugin.Toaster
 import uk.co.siland.culvery.core.ui.ButtonSize
 import uk.co.siland.culvery.core.ui.ButtonSurface
@@ -81,6 +86,7 @@ internal fun RecipeScreen(
     onAdd: () -> Unit,
     onTryAgain: () -> Unit,
     onMarkChecked: () -> Unit,
+    onCooked: () -> Unit,
     onClose: () -> Unit,
 ) {
     val c = Culvery.colors
@@ -94,6 +100,7 @@ internal fun RecipeScreen(
                     if (detail.serves != null) {
                         Text(detail.serves, style = PageHeaderTokens.subtitleStyle, color = c.mute, modifier = Modifier.testTag("recipe_serves"))
                     }
+                    if (detail.cooking) HhButton(COOKED, onCooked, Modifier.testTag("recipe_cooked"), on = ButtonSurface.Bg)
                     HhButton(CLOSE, onClose, Modifier.testTag("recipe_close"), on = ButtonSurface.Bg)
                 }
             },
@@ -227,11 +234,14 @@ internal fun RecipeScreenHost(
         adding = adding,
         onAdd = {
             if (adding) return@RecipeScreen
-            val names = shown.ticked(picked).map { it.name }
+            val ticked = shown.ticked(picked)
+            val names = ticked.map { it.name }
+            val needs = (ticked + shown.toBuy.filter { it.onList }).mapTo(HashSet()) { it.key }
             adding = true
             scope.launch {
                 when (val result = actions.addFromRecipe(names)) {
                     is RecipeAdd.Added -> {
+                        recipes.cook(id, needs)
                         toaster.show(if (result.count == 0) ALREADY_ON_LIST else addedFrom(result.count, shown.title))
                         onAdded()
                     }
@@ -247,6 +257,12 @@ internal fun RecipeScreenHost(
             scope.launch {
                 recipes.markChecked(id)
                 toaster.show(MARKED_AS_CHECKED)
+            }
+        },
+        onCooked = {
+            scope.launch {
+                val row = recipes.cooked(id) ?: return@launch
+                toaster.show(TAKEN_OFF_COOKING, action = ToastAction(UNDO, TICK_UNDO_MS) { scope.launch { recipes.restoreCooking(row) } })
             }
         },
         onClose = onClose,
