@@ -16,6 +16,7 @@ import uk.co.siland.culvery.capability.shopping.ShoppingRig
 import uk.co.siland.culvery.capability.shopping.ShoppingTestBase
 import uk.co.siland.culvery.capability.shopping.ShoppingView
 import uk.co.siland.culvery.capability.shopping.ShownItem
+import uk.co.siland.culvery.core.plugin.textKey
 
 /** 24 §5.6: what the list and a recipe's screen show of the tablet's copy. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -273,6 +274,28 @@ class RecipesViewTest : ShoppingTestBase() {
         w.awaitStillToBuy(1)
         w.rig.onTheList("Leeks", "Butter beans")
         w.awaitStillToBuy(2)
+    }
+
+    @Test
+    fun aCookingRowCountsEverythingItNeedsUntilTheListIsKnown() = runTest {
+        val rig = rig()
+        val actions = rig.actions()
+        val shopping = ShoppingView(rig.store, actions, setOf(rig.provider), backgroundScope)
+        val w = Wired(rig, RecipesView(rig.recipes, rig.intake, shopping, rig.photoFiles, rig.lock, rig.clock), actions)
+        assertThat(shopping.state.value).isNull()
+        w.stew()
+
+        w.awaitStillToBuy(2)
+    }
+
+    @Test
+    fun aCookingRowCountsItemsWhoseAddIsStillQueued() = runTest {
+        val w = wired()
+        w.rig.recipes.saveRead(listOf(task("r1", "Bean stew", "$link\nLeeks (2)")))
+        w.actions.addFromRecipe(listOf("Leeks"))
+        w.view.cook("r1", setOf(textKey("Leeks")))
+
+        w.awaitStillToBuy(1)
     }
 
     @Test

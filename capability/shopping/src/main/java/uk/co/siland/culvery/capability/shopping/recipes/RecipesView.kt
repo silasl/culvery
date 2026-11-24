@@ -57,7 +57,9 @@ internal fun RecipeDetail.ticked(chosen: Set<String>): List<RecipeLine> = (toBuy
 /** What the recipe needs once [chosen] is added: the lines Add adds and the to-buy lines open on the list already. */
 internal fun RecipeDetail.needed(chosen: Set<String>): Set<String> = (ticked(chosen) + toBuy.filter { it.onList }).mapTo(HashSet()) { it.key }
 
-private data class Marks(val unchecked: Map<String, String>, val cooking: List<Cooking>, val open: Set<String>)
+private data class Marks(val unchecked: Map<String, String>, val cooking: List<Cooking>, val open: Set<String>?) {
+    override fun toString() = "Marks(cooking=${cooking.size})"
+}
 
 /** The tablet's copy of the recipes as the list and a recipe's screen show them (24 §5.6). */
 @Singleton
@@ -72,9 +74,9 @@ class RecipesView @Inject constructor(
     // Only the kept rows, so a miss written during a pass re-derives nothing.
     private val keptPhotos: Flow<Map<String, RecipePhoto>> = recipes.photos.map { rows -> rows.filterValues { it.kept } }.distinctUntilChanged()
 
-    // The keys of the open items, so a change elsewhere on the list doesn't re-parse the note.
-    private val openKeys: Flow<Set<String>> = shopping.state
-        .map { list -> list?.items.orEmpty().filter { !it.ticked }.mapTo(HashSet()) { textKey(it.text) } }
+    // The keys of the open items, null until the list is known; distinct so a change elsewhere on the list doesn't re-parse the note.
+    private val openKeys: Flow<Set<String>?> = shopping.state
+        .map { list -> list?.items?.filter { !it.ticked }?.mapTo(HashSet()) { textKey(it.text) } }
         .distinctUntilChanged()
 
     private val marks: Flow<Marks> = combine(recipes.unchecked, recipes.cooking, openKeys, ::Marks)
@@ -91,7 +93,7 @@ class RecipesView @Inject constructor(
                 serves = note.serves, toBuy = note.ingredients.count { !it.cupboard }, site = site?.takeIf { it != title },
                 photo = if (photos[task.id]?.keptFor(note.link) == true) photoFiles.file(task.id) else null,
                 unchecked = isUnchecked(task.id, note, unchecked),
-                stillToBuy = cooking.forNote(task.id, note)?.takeIf { status == RecipeStatus.READY }?.needs?.count { it in open },
+                stillToBuy = cooking.forNote(task.id, note)?.takeIf { status == RecipeStatus.READY }?.needs?.count { open == null || it in open },
             )
         }
         val joinedOrder = cooking.withIndex().associate { it.value.id to it.index }
@@ -110,8 +112,8 @@ class RecipesView @Inject constructor(
             serves = note.serves,
             site = site,
             status = statusOf(task.id, note, failures[task.id], reading),
-            toBuy = note.toBuy().map { it.lineFor(open) },
-            cupboard = cupboard.map { it.lineFor(open) },
+            toBuy = note.toBuy().map { it.lineFor(open.orEmpty()) },
+            cupboard = cupboard.map { it.lineFor(open.orEmpty()) },
             unchecked = isUnchecked(task.id, note, unchecked),
             cooking = cooking.forNote(task.id, note) != null,
         )
