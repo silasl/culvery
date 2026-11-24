@@ -47,7 +47,7 @@ internal fun goustoRecipe(json: String): PageRecipe? {
         .filter { it.isNotEmpty() && !it.equals("water", ignoreCase = true) }
         .map { ReadIngredient(it, "", Aside.BASIC) }
     if (bought.isEmpty() && basics.isEmpty()) return null
-    return PageRecipe(title, portions.toString(), bought + basics, goustoPhoto(entry))
+    return PageRecipe(title, portions.toString(), bought + basics, goustoPhoto(entry), guessed = false)
 }
 
 private fun goustoPhoto(entry: JsonObject): String? {

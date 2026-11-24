@@ -9,19 +9,52 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
 import uk.co.siland.culvery.capability.shopping.recipes.PageRecipe
+import uk.co.siland.culvery.capability.shopping.recipes.ReadIngredient
 
 /** No recipe is looked for deeper than this, so a page can't nest its way to a stack overflow. */
 private const val RECIPE_DEPTH_MAX = 32
 
+private const val TEXT_LINES_MIN = 2
+private const val TEXT_LINES_MAX = 60
+private const val TEXT_LINE_MAX_CHARS = 200
+
+private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+private val INGREDIENTS_HEADING = Regex("ingredients:?", RegexOption.IGNORE_CASE)
+
 internal fun recipesIn(html: String): List<PageRecipe> {
     val page = Jsoup.parse(html)
     val ogImage = page.selectFirst("meta[property=og:image]")?.attr("content")?.let { httpsOrNull(it) }
+    var textTaken = false
     return page.select("script[type=application/ld+json]")
         .mapNotNull { block -> jsonOrNull(block.data()) }
         .flatMap { recipeObjects(it, 0) }
-        .mapNotNull { recipe(it, ogImage) }
+        .mapNotNull { json ->
+            val ingredients = dataIngredients(json)
+            when {
+                ingredients.isNotEmpty() -> recipe(json, ingredients, ogImage, guessed = false)
+                textTaken || json["name"].text().isNullOrBlank() -> null
+                else -> {
+                    textTaken = true
+                    textIngredients(page)?.let { recipe(json, it, ogImage, guessed = true) }
+                }
+            }
+        }
+}
+
+/** The lines of the first list after the page's "Ingredients" heading and before the next heading; null when there are not 2 to 60 of them or one is too long. */
+private fun textIngredients(page: Document): List<ReadIngredient>? {
+    val elements = page.allElements
+    val heading = elements.indexOfFirst { it.normalName() in HEADINGS && INGREDIENTS_HEADING.matches(it.text().trim()) }
+    if (heading < 0) return null
+    val list = elements.drop(heading + 1)
+        .firstOrNull { it.normalName() in HEADINGS || it.normalName() == "ul" || it.normalName() == "ol" }
+        ?.takeIf { it.normalName() !in HEADINGS } ?: return null
+    val lines = list.children().filter { it.normalName() == "li" }.map { it.text().trim() }.filter { it.isNotEmpty() }
+    if (lines.size !in TEXT_LINES_MIN..TEXT_LINES_MAX || lines.any { it.length > TEXT_LINE_MAX_CHARS }) return null
+    return lines.map { readLine(it) }
 }
 
 /** [address] when it is an absolute https address. */
@@ -53,15 +86,16 @@ private fun JsonObject.isRecipe(): Boolean = when (val type = this["@type"]) {
     else -> false
 }
 
-private fun recipe(json: JsonObject, ogImage: String?): PageRecipe? {
-    val ingredients = (json["recipeIngredient"] as? JsonArray).orEmpty()
+private fun dataIngredients(json: JsonObject): List<ReadIngredient> =
+    (json["recipeIngredient"] as? JsonArray).orEmpty()
         .mapNotNull { it.text() }
         .filter { it.isNotBlank() }
         .map { readLine(it) }
-    if (ingredients.isEmpty()) return null
+
+private fun recipe(json: JsonObject, ingredients: List<ReadIngredient>, ogImage: String?, guessed: Boolean): PageRecipe {
     val yieldValue = json["recipeYield"].let { if (it is JsonArray) it.firstOrNull() else it }
     val photo = photoOf(json) ?: ogImage
-    return PageRecipe(json["name"].text().orEmpty(), yieldValue.text(), ingredients, photo)
+    return PageRecipe(json["name"].text().orEmpty(), yieldValue.text(), ingredients, photo, guessed)
 }
 
 private fun photoOf(json: JsonObject): String? {

@@ -40,6 +40,7 @@ class GoustoReaderTest {
 
         assertThat(recipe.name).isEqualTo("Parsnip and quince crumble")
         assertThat(recipe.serves).isEqualTo("4")
+        assertThat(recipe.guessed).isFalse()
         assertThat(recipe.ingredients.take(4)).containsExactly(
             ReadIngredient("Quince paste", "40g"),
             ReadIngredient("Hard cheese", "2 x 40g"),

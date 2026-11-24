@@ -10,7 +10,8 @@ data class ReadIngredient(val name: String, val amount: String, val aside: Aside
     override fun toString() = "ReadIngredient"
 }
 
-data class PageRecipe(val name: String, val serves: String?, val ingredients: List<ReadIngredient>, val photo: String?) {
+/** [guessed] when its ingredients were read from the page's text, as its data had none. */
+data class PageRecipe(val name: String, val serves: String?, val ingredients: List<ReadIngredient>, val photo: String?, val guessed: Boolean) {
     override fun toString() = "PageRecipe"
 }
 

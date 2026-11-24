@@ -48,8 +48,8 @@ const val SAMPLE_TRAYBAKE_PHOTO = "https://example.com/photos/chicken-traybake.j
 
 /** The sample household's pages: the traybake is read for its photo alone, and the mystery stew is found but its one line doesn't read back, so it is unreadable and no other reader is asked. */
 fun sampleHouseholdPages(): MutableMap<String, PageRead> = mutableMapOf(
-    CHICKEN_TRAYBAKE to PageRead.Found(listOf(PageRecipe("Chicken traybake", null, listOf(ReadIngredient("Chicken thighs", "600g")), SAMPLE_TRAYBAKE_PHOTO))),
-    MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null))),
+    CHICKEN_TRAYBAKE to PageRead.Found(listOf(PageRecipe("Chicken traybake", null, listOf(ReadIngredient("Chicken thighs", "600g")), SAMPLE_TRAYBAKE_PHOTO, guessed = false))),
+    MYSTERY_STEW to PageRead.Found(listOf(PageRecipe("Mystery stew", null, listOf(ReadIngredient("Cupboard", "")), null, guessed = false))),
 )
 
 private val CHILLI_BUY = listOf(
