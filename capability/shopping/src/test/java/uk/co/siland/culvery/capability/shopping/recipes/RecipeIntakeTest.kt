@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -744,7 +745,7 @@ class RecipeIntakeTest : ShoppingTestBase() {
     }
 
     @Test
-    fun anUnreachablePageIsTriedAgainAtTheNextPass() = runTest {
+    fun anUnreachablePageIsTriedAgainAfterAnHour() = runTest {
         val rig = connected()
         rig.reader.pages[LINK] = PageRead.Failed(PageFailure.CANT_REACH)
         val task = oldRecipe(rig)
@@ -756,10 +757,33 @@ class RecipeIntakeTest : ShoppingTestBase() {
 
         rig.reader.pages[LINK] = found(beanStewWithPhoto)
         rig.reader.photos[PHOTO] = png()
+        advanceTimeBy(RECIPE_PHOTO_UNREACHED_MS - 1)
+        rig.intake.check()
+        assertThat(rig.reader.reads).isEqualTo(1)
+
+        advanceTimeBy(1)
         rig.intake.check()
         assertThat(rig.reader.reads).isEqualTo(2)
         assertThat(rig.recipes.photosNow()[task.id]?.kept).isTrue()
         assertThat(rig.photoFiles.file(task.id).exists()).isTrue()
+    }
+
+    @Test
+    fun anUnreachablePageLeavesReadsForAWaitingRecipe() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = PageRead.Failed(PageFailure.CANT_REACH)
+        rig.reader.pages[OTHER_LINK] = found(recipe("Lentil soup", "Red lentils" to "250g"))
+        oldRecipe(rig)
+        repeat(RECIPE_READS_PER_HOUR) {
+            rig.intake.check()
+            advanceTimeBy(RECIPE_SETTLE_MS)
+        }
+
+        rig.provider.recipeFromAPhone("", OTHER_LINK)
+        advanceTimeBy(RECIPE_SETTLE_MS)
+        rig.intake.check()
+
+        assertThat(rig.onPhone().last().title).isEqualTo("Lentil soup")
     }
 
     @Test
@@ -931,6 +955,43 @@ class RecipeIntakeTest : ShoppingTestBase() {
 
         assertThat(rig.recipes.photosNow()).isEmpty()
         assertThat(rig.photoFiles.file(task.id).exists()).isFalse()
+    }
+
+    @Test
+    fun aPagesRecipesAreAllWrittenBeforeAnyPhotoIsFetched() = runTest {
+        val rig = connected()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto, recipe("Lentil soup", "Red lentils" to "250g").copy(photo = OTHER_PHOTO))
+        rig.provider.recipeFromAPhone("", LINK)
+        var atTheFirstPhoto: List<String>? = null
+        rig.reader.onPhoto = {
+            if (atTheFirstPhoto == null) atTheFirstPhoto = rig.recipes.recipesNow().map { it.title }
+            yield()
+        }
+        advanceTimeBy(RECIPE_SETTLE_MS)
+
+        rig.intake.check()
+
+        assertThat(atTheFirstPhoto).containsExactly("Bean stew", "Lentil soup").inOrder()
+        assertThat(rig.reader.photoReads).isEqualTo(2)
+    }
+
+    @Test
+    fun aWriteThatFailsMakesTheNextPassSweep() = runTest {
+        val rig = connected()
+        rig.intake.check()
+        rig.reader.pages[LINK] = found(beanStewWithPhoto)
+        rig.reader.photos[PHOTO] = png()
+        val task = oldRecipe(rig)
+        rig.photoFiles.write("stray", byteArrayOf(1))
+        // A folder where the photo's temporary file goes, so its write fails.
+        File(rig.photoFiles.file(task.id).path + ".tmp").mkdirs()
+
+        rig.intake.check()
+        assertThat(logs()).contains("photo missed (WRITE)")
+        assertThat(rig.photoFiles.file("stray").exists()).isTrue()
+
+        rig.intake.check()
+        assertThat(rig.photoFiles.file("stray").exists()).isFalse()
     }
 
     @Test

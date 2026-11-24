@@ -4,7 +4,9 @@ import android.util.Log
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uk.co.siland.culvery.capability.shopping.recipes.RECIPES_ALREADY
 import uk.co.siland.culvery.capability.shopping.recipes.RecipeFiles
 import uk.co.siland.culvery.capability.shopping.recipes.RecipePhotoFiles
@@ -61,7 +63,7 @@ class ShoppingConnections @Inject constructor(
                 store.connect(connection)
                 sync.connectionChanged()
             }
-            photoFiles.sweep(emptySet())
+            deletePhotos()
             readAfterConnecting()
         }
     }
@@ -102,7 +104,7 @@ class ShoppingConnections @Inject constructor(
                 recipes.saveRead(emptyList())
                 true
             }
-            if (remade) photoFiles.sweep(emptySet())
+            if (remade) deletePhotos()
             remade
         }
     }
@@ -165,6 +167,9 @@ class ShoppingConnections @Inject constructor(
         if (replaced) loop.wake()
     }
 
+    // Run to the end even if the caller is cancelled: the rows are already gone, so nothing later would delete the files.
+    private suspend fun deletePhotos() = withContext(NonCancellable) { photoFiles.sweep(emptySet()) }
+
     /** How many unsent changes stopping would lose. */
     suspend fun queued(): Int = store.queueNow().size
 
@@ -178,7 +183,7 @@ class ShoppingConnections @Inject constructor(
             store.stop()
             sync.connectionChanged()
         }
-        photoFiles.sweep(emptySet())
+        deletePhotos()
         if (service != null) toaster.show("Stopped using $service.")
         return true
     }

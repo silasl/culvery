@@ -58,10 +58,10 @@ class RecipesScreenshotTest {
         )
     }
 
-    /** Flat colours by file name; a name it doesn't know is a file that can't be drawn. */
+    /** Flat colours by file name, larger than a card as a kept photo is; a name it doesn't know is a file that can't be drawn. */
     private val pictures = RecipePhotoSource { file ->
         val colour = mapOf("green" to Color(0xFF6B8F4E), "orange" to Color(0xFFD9893B), "red" to Color(0xFFB5483A))[file.name] ?: return@RecipePhotoSource null
-        ImageBitmap(64, 64).also { Canvas(it).drawRect(Rect(0f, 0f, 64f, 64f), Paint().apply { this.color = colour }) }
+        ImageBitmap(640, 480).also { Canvas(it).drawRect(Rect(0f, 0f, 640f, 480f), Paint().apply { this.color = colour }) }
     }
 
     private fun list(name: String, dark: Boolean, state: RecipesState, fontScale: Float = 1f) = snap(name, dark, fontScale) {

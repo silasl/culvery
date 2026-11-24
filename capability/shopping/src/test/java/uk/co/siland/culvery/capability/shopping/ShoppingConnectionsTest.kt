@@ -3,9 +3,13 @@ package uk.co.siland.culvery.capability.shopping
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -300,6 +304,57 @@ class ShoppingConnectionsTest : ShoppingTestBase() {
 
         assertThat(c.connections.stop()).isTrue()
 
+        assertThat(c.photoFiles.file("r1").exists()).isFalse()
+    }
+
+    /** Runs [start] while the lock is held, and cancels [job] as soon as [start] lets go of the lock. */
+    private fun TestScope.cancelledAfterItsLock(c: ConnectionsRig, job: () -> Job, start: () -> Unit) {
+        val release = CompletableDeferred<Unit>()
+        launch { c.rig.lock.withLock { release.await() } }
+        runCurrent()
+        start()
+        pump()
+        // Unconfined, so it runs as the lock is let go, before the caller's next step.
+        launch(Dispatchers.Unconfined) { c.rig.lock.withLock { job().cancel() } }
+        release.complete(Unit)
+        pump()
+    }
+
+    @Test
+    fun aStopCancelledAfterItsLockStillDeletesThePhotos() = runTest {
+        val c = connections()
+        c.rig.connect()
+        c.photoFiles.write("r1", byteArrayOf(1))
+        lateinit var stopping: Job
+
+        cancelledAfterItsLock(c, { stopping }) { stopping = launch { c.connections.stop() } }
+
+        assertThat(c.rig.store.connectionNow()).isNull()
+        assertThat(c.photoFiles.file("r1").exists()).isFalse()
+    }
+
+    @Test
+    fun aRemakeCancelledAfterItsLockStillDeletesThePhotos() = runTest {
+        val c = connections()
+        c.rig.connect()
+        c.photoFiles.write("r1", byteArrayOf(1))
+        lateinit var remaking: Job
+
+        cancelledAfterItsLock(c, { remaking }) { remaking = launch { c.connections.remakeRecipes() } }
+
+        assertThat(c.rig.store.connectionNow()!!.connection.config).containsEntry("recipes", "new")
+        assertThat(c.photoFiles.file("r1").exists()).isFalse()
+    }
+
+    @Test
+    fun aConnectCancelledAfterItsLockStillDeletesThePhotos() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        val c = ConnectionsRig(rig(), scope)
+        c.photoFiles.write("r1", byteArrayOf(1))
+
+        cancelledAfterItsLock(c, { scope.coroutineContext[Job]!! }) { c.connections.connected(c.rig.conn) }
+
+        assertThat(c.rig.store.connectionNow()).isNotNull()
         assertThat(c.photoFiles.file("r1").exists()).isFalse()
     }
 

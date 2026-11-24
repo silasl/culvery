@@ -162,9 +162,6 @@ interface RecipeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putPhoto(row: RecipePhotoEntity)
 
-    @Query("DELETE FROM recipe_photo WHERE id = :id")
-    suspend fun deletePhoto(id: String)
-
     @Query("DELETE FROM recipe_photo")
     suspend fun deletePhotos()
 

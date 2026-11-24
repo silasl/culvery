@@ -48,8 +48,8 @@ class RecipePhotosTest {
 
     @Test
     fun aVeryLargePictureIsSampledDown() {
-        assertThat(sampleSizeFor(8000, 8000)).isAtLeast(8)
-        assertThat(sizeOf(scalePhoto(png(8000, 8000))!!)).isEqualTo(320 to 320)
+        assertThat(sampleSizeFor(7000, 7000)).isAtLeast(8)
+        assertThat(sizeOf(scalePhoto(png(7000, 7000))!!)).isEqualTo(320 to 320)
     }
 
     @Test
@@ -64,6 +64,12 @@ class RecipePhotosTest {
     fun aLargePictureWithinTheBudgetAfterSamplingIsScaled() {
         assertThat(sampleSizeFor(6000, 4000)).isEqualTo(8)
         assertThat(sizeOf(scalePhoto(png(6000, 4000))!!)).isEqualTo(480 to 320)
+    }
+
+    @Test
+    fun aSourceOverTheSourceBudgetIsNull() {
+        assertThat(sampleSizeFor(20_000, 20_000)).isNull()
+        assertThat(sampleSizeFor(6000, 4000)).isNotNull()
     }
 
     @Test

@@ -22,12 +22,19 @@ enum class PhotoMiss { NO_ADDRESS, PAGE, FETCH, DECODE, WRITE }
 
 const val RECIPE_PHOTO_PX = 320
 const val RECIPE_PHOTO_RETRY_MS = 7 * 24 * 60 * 60_000L
+
+/** A page no reader could reach is asked for its photo again no sooner than this. */
+const val RECIPE_PHOTO_UNREACHED_MS = 60 * 60_000L
+
 private const val JPEG_QUALITY = 85
 
 /** The most pixels a decode may produce, so a long thin picture cannot exhaust memory. */
 const val RECIPE_PHOTO_MAX_DECODED_PIXELS = 4_000_000L
 
-/** [bytes] as a JPEG whose short side is [RECIPE_PHOTO_PX], or the original's if that is smaller (never enlarged); null when they are not a picture or cannot be decoded within [RECIPE_PHOTO_MAX_DECODED_PIXELS]. Not main-safe. */
+/** The most pixels a source picture may have: an interlaced PNG is held whole while it decodes, whatever the sample size. */
+const val RECIPE_PHOTO_MAX_SOURCE_PIXELS = 50_000_000L
+
+/** [bytes] as a JPEG whose short side is [RECIPE_PHOTO_PX], or the original's if that is smaller (never enlarged); null when they are not a picture, are too large to decode (see [sampleSizeFor]) or run out of memory. Not main-safe. */
 internal fun scalePhoto(bytes: ByteArray): ByteArray? {
     if (bytes.isEmpty()) return null
     try {
@@ -51,11 +58,14 @@ internal fun scalePhoto(bytes: ByteArray): ByteArray? {
         return if (written) out.toByteArray() else null
     } catch (_: RuntimeException) {
         return null
+    } catch (_: OutOfMemoryError) {
+        return null
     }
 }
 
-/** The largest power of two that leaves the short side at least [RECIPE_PHOTO_PX]; null if the decode would still exceed [RECIPE_PHOTO_MAX_DECODED_PIXELS]. */
+/** The largest power of two that leaves the short side at least [RECIPE_PHOTO_PX]; null if the source exceeds [RECIPE_PHOTO_MAX_SOURCE_PIXELS] or the decode would still exceed [RECIPE_PHOTO_MAX_DECODED_PIXELS]. */
 internal fun sampleSizeFor(width: Int, height: Int): Int? {
+    if (width.toLong() * height > RECIPE_PHOTO_MAX_SOURCE_PIXELS) return null
     val short = min(width, height)
     var sample = 1
     while (short / (sample * 2) >= RECIPE_PHOTO_PX) sample *= 2

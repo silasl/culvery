@@ -64,8 +64,11 @@ class RecipeIntake @Inject constructor(
     // So an unchanged read isn't logged every minute.
     private var lastReadCount = -1
 
-    // The ids whose files the directory holds, as of the last sweep and the photos kept since; the directory is listed only when the kept ids differ.
+    // The ids whose files the directory holds, as of the last sweep and the photos kept since; null while a file may be there with no kept row, so the next pass sweeps.
     private var sweptIds: Set<String>? = null
+
+    // When each recipe's page was last unreached for its photo; a restart forgets them.
+    private val unreachedAt = HashMap<String, Long>()
 
     private val _reading = MutableStateFlow(emptySet<String>())
 
@@ -150,10 +153,14 @@ class RecipeIntake @Inject constructor(
             if (note.ingredients.isEmpty()) continue
             val photo = photos[task.id]
             if (photo != null && (photo.keptFor(link) || (photo.link == link && clock.within(photo.atMillis, RECIPE_PHOTO_RETRY_MS)))) continue
+            if (clock.within(unreachedAt[task.id], RECIPE_PHOTO_UNREACHED_MS)) continue
             if (!mayRead()) return
             val answer = readPage(link)
-            // Unreached is not a miss: the next pass tries again.
-            if (answer.unreachable) continue
+            // Unreached is not a miss: it is tried again after the hour.
+            if (answer.unreachable) {
+                unreachedAt[task.id] = clock.nowMillis()
+                continue
+            }
             val held = when (val page = answer.page) {
                 is PageRead.Failed -> missed(connectionId, task.id, link, PhotoMiss.PAGE)
                 is PageRead.Found -> keepPhoto(connectionId, taken, task.id, link, chosenOf(task.title, page.recipes).photo)
@@ -168,6 +175,8 @@ class RecipeIntake @Inject constructor(
         val bytes = orderedReaders.firstNotNullOfOrNull { it.photo(address) } ?: return missed(connectionId, id, link, PhotoMiss.FETCH)
         val jpeg = withContext(Dispatchers.Default) { scalePhoto(bytes) } ?: return missed(connectionId, id, link, PhotoMiss.DECODE)
         if (!holds(connectionId)) return false
+        val swept = sweptIds
+        sweptIds = null
         try {
             photoFiles.write(id, jpeg)
         } catch (_: IOException) {
@@ -179,13 +188,15 @@ class RecipeIntake @Inject constructor(
             return false
         }
         taken.photos++
-        sweptIds = sweptIds?.plus(id)
+        sweptIds = swept?.plus(id)
+        unreachedAt -= id
         return true
     }
 
     /** Remembers that [id] has no photo for [link], so it waits a week; false when Shopping no longer holds the pass's connection. */
     private suspend fun missed(connectionId: String, id: String, link: String, why: PhotoMiss): Boolean {
         guarded(connectionId) { recipes.putPhoto(id, link, kept = false, clock.nowMillis()) } ?: return false
+        unreachedAt -= id
         Log.w(TAG, "photo missed (${why.name})")
         return true
     }
@@ -233,7 +244,8 @@ class RecipeIntake @Inject constructor(
             return true
         }
         if (!keep(connectionId, taken, written, at)) return false
-        if (!keepPhoto(connectionId, taken, written.id, link, chosen.photo)) return false
+        // Every task before any photo: a pass cancelled at a photo would otherwise leave the page's other recipes unadded.
+        val photos = mutableListOf(written.id to chosen.photo)
         for (other in found) {
             val otherTitle = titleOf(other)
             val otherKey = textKey(otherTitle)
@@ -247,9 +259,9 @@ class RecipeIntake @Inject constructor(
                 continue
             }
             if (!keep(connectionId, taken, added)) return false
-            if (!keepPhoto(connectionId, taken, added.id, link, other.photo)) return false
+            photos += added.id to other.photo
         }
-        return true
+        return photos.all { (id, address) -> keepPhoto(connectionId, taken, id, link, address) }
     }
 
     /** Puts [task] in the copy and in [taken], in place at [at] or last; false when Shopping no longer holds the pass's connection. */

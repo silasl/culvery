@@ -30,8 +30,12 @@ class SampleRecipeReader(
         return answer
     }
 
+    /** Runs as each picture is asked for, before it answers. */
+    var onPhoto: suspend (address: String) -> Unit = {}
+
     override suspend fun photo(address: String): ByteArray? {
         photoReads++
+        onPhoto(address)
         return photos[address] ?: drawn(address)
     }
 }

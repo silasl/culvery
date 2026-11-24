@@ -167,7 +167,7 @@ private fun RecipePhoto(file: File?, index: Int, modifier: Modifier) {
     Box(contentAlignment = Alignment.Center, modifier = modifier.background(c.surf2)) {
         val shown = image
         if (shown != null) {
-            Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().testTag("recipe_photo_$index"))
+            Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().testTag("recipe_photo_$index"))
         } else {
             HhIcon(Icons.SOUP_KITCHEN, size = ShoppingDimens.recipeBowl, tint = c.mute)
         }

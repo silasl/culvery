@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -385,6 +386,17 @@ class RecipesTest {
         compose.waitFor { drawn(1) }
         assertThat(drawn(0)).isFalse()
         compose.onNodeWithTag("recipe_row_0").assertTextEquals("Fish pie")
+    }
+
+    @Test
+    fun aPhotoCardIsAsTallAsABowlCard() {
+        showList(listOf(card("r1", "Fish pie", photo = File("here")), card("r2", "Flapjack")), source = { ImageBitmap(640, 480) })
+        compose.waitFor { compose.onAllNodes(hasTestTag("recipe_photo_0"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+        val photo = compose.onNodeWithTag("recipe_row_0").getUnclippedBoundsInRoot().height
+        val bowl = compose.onNodeWithTag("recipe_row_1").getUnclippedBoundsInRoot().height
+        assertThat(photo).isEqualTo(bowl)
+        assertThat(photo.value).isWithin(0.01f).of(ShoppingDimens.recipeCardHeight.value)
     }
 
     @Test
