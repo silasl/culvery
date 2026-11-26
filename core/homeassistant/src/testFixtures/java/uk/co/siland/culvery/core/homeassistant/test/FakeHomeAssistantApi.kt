@@ -33,9 +33,13 @@ class FakeHomeAssistantApi : HomeAssistantApi {
     /** The ids each socket opened for, in order. */
     val follows: List<Set<String>> get() = _follows
 
+    private val _cancelled = mutableListOf<Set<String>>()
+
+    /** The ids of each socket its collector closed, in order. */
+    val cancelled: List<Set<String>> get() = _cancelled
+
     /** How many open sockets were closed by their collector. */
-    var cancels: Int = 0
-        private set
+    val cancels: Int get() = _cancelled.size
 
     /** The next call of any kind fails with this. */
     var failNext: HaProblem? = null
@@ -58,7 +62,7 @@ class FakeHomeAssistantApi : HomeAssistantApi {
     /** [picture] fails with this when set. */
     var pictureProblem: HaProblem? = null
 
-    /** What every open follow emits. */
+    /** What every open follow emits, whatever ids it follows. */
     val socket = MutableSharedFlow<Map<String, EntityState?>>(extraBufferCapacity = 16)
 
     /** What [certificate] returns: the pin of the certificate Home Assistant presents. */
@@ -67,11 +71,14 @@ class FakeHomeAssistantApi : HomeAssistantApi {
     /** When set, [check] waits for it. */
     var gate: CompletableDeferred<Unit>? = null
 
-    private var drop: CompletableDeferred<HaProblem>? = null
+    private class Open(val ids: Set<String>, val drop: CompletableDeferred<HaProblem> = CompletableDeferred())
 
-    /** Ends the open follow with [problem], as a socket that closes or is refused. */
-    fun dropSocket(problem: HaProblem) {
-        checkNotNull(drop) { "No socket is open" }.complete(problem)
+    private val open = mutableListOf<Open>()
+
+    /** Ends the open follow for [ids], or the one opened last when [ids] is null, with [problem], as a socket that closes or is refused. */
+    fun dropSocket(problem: HaProblem, ids: Set<String>? = null) {
+        val socket = if (ids == null) open.lastOrNull() else open.lastOrNull { it.ids == ids }
+        checkNotNull(socket) { "No socket is open" }.drop.complete(problem)
     }
 
     override suspend fun certificate(base: HttpUrl): String {
@@ -121,15 +128,15 @@ class FakeHomeAssistantApi : HomeAssistantApi {
 
     override fun follow(link: HomeAssistantLink, entityIds: Set<String>): Flow<Map<String, EntityState?>> = channelFlow {
         _follows += entityIds
-        val dropped = CompletableDeferred<HaProblem>().also { drop = it }
+        val mine = Open(entityIds).also { open += it }
         launch { socket.collect { send(it) } }
         val problem = try {
-            dropped.await()
+            mine.drop.await()
         } catch (e: CancellationException) {
-            cancels++
+            _cancelled += entityIds
             throw e
         } finally {
-            if (drop === dropped) drop = null
+            open -= mine
         }
         throw HomeAssistantException(problem)
     }

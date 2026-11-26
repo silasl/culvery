@@ -580,47 +580,79 @@ class HomeAssistantTest {
 
     private fun press(state: String) = entityState(door, state)
 
-    private fun TestScope.listening(ids: Set<String> = setOf(door), into: MutableList<Heard> = mutableListOf(), pause: Long = 0) =
-        backgroundScope.launch { testListen(ids, into, pause) }.also { runCurrent() }
-
-    private suspend fun testListen(ids: Set<String>, into: MutableList<Heard>, pause: Long) = currentHa.listen(flowOf(ids)).collect {
-        if (pause > 0) delay(pause)
-        into += it
-    }
-
-    private lateinit var currentHa: HomeAssistant
-
-    private fun TestScope.haListening(): HomeAssistant = ha().also { currentHa = it }
+    private fun TestScope.listening(
+        ha: HomeAssistant,
+        ids: Set<String> = setOf(door),
+        into: MutableList<Heard> = mutableListOf(),
+        pause: Long = 0,
+    ) = backgroundScope.launch {
+        ha.listen(flowOf(ids)).collect {
+            if (pause > 0) delay(pause)
+            into += it
+        }
+    }.also { runCurrent() }
 
     /** Fails if the dark screen closes the socket of an entity that is listened to. */
     @Test
     fun theSocketStaysOpenInTheDarkForListenedIds() = runTest {
         lit.value = false
-        haListening()
-        listening()
+        listening(ha())
         after(60_000)
         assertThat(api.follows).containsExactly(setOf(door))
         assertThat(api.cancels).isEqualTo(0)
     }
 
-    /** Fails if a lit screen follows only the listened ids, or only the watched. */
+    /** Fails if the screen lighting or going dark reopens the listening socket, or a message across the flips is lost. */
     @Test
-    fun litFollowsTheListenedAndTheWatched() = runTest {
-        val ha = haListening()
+    fun lightingTheScreenLeavesTheListeningSocketOpen() = runTest {
+        val ha = ha()
         ha.watch(flowOf(setOf("vacuum.hoover")))
-        listening()
-        assertThat(api.follows.last()).containsExactly("vacuum.hoover", door)
-        assertThat(api.follows.size - api.cancels).isEqualTo(1)
+        val heard = mutableListOf<Heard>()
+        listening(ha, into = heard)
+        api.socket.emit(mapOf(door to press("off")))
         lit.value = false
         runCurrent()
-        assertThat(api.follows.last()).containsExactly(door)
+        api.socket.emit(mapOf(door to press("on")))
+        lit.value = true
+        runCurrent()
+        api.socket.emit(mapOf(door to press("off")))
+        lit.value = false
+        runCurrent()
+        assertThat(api.follows.count { it == setOf(door) }).isEqualTo(1)
+        assertThat(api.cancelled).doesNotContain(setOf(door))
+        assertThat(heard.map { it.states[door]?.state }).containsExactly("off", "on", "off").inOrder()
+    }
+
+    /** Fails if a screen opening or closing reopens the listening socket. */
+    @Test
+    fun aScreenOpeningLeavesTheListeningSocketOpen() = runTest {
+        val ha = ha()
+        listening(ha)
+        val stop = ha.watch(flowOf(setOf("vacuum.hoover")))
+        runCurrent()
+        stop()
+        runCurrent()
+        assertThat(api.follows).containsExactly(setOf(door), setOf("vacuum.hoover"))
+        assertThat(api.cancelled).containsExactly(setOf("vacuum.hoover"))
+    }
+
+    /** Fails if the listening socket makes the watched one look live while the screen is dark. */
+    @Test
+    fun liveSinceIsTheWatchedSocketsAlone() = runTest {
+        lit.value = false
+        val ha = ha()
+        ha.watch(flowOf(setOf("vacuum.hoover")))
+        listening(ha)
+        api.socket.emit(mapOf(door to press("off")))
+        runCurrent()
+        assertThat(ha.liveSince.value).isNull()
     }
 
     /** Fails if a socket opens in the dark for watched ids alone. */
     @Test
     fun darkWithNothingListenedOpensNoSocket() = runTest {
         lit.value = false
-        val ha = haListening()
+        val ha = ha()
         ha.watch(flowOf(setOf("vacuum.hoover")))
         after(60_000)
         assertThat(api.follows).isEmpty()
@@ -629,9 +661,8 @@ class HomeAssistantTest {
     /** Fails if a press that is on for one message is lost to a slow collector, or the order changes. */
     @Test
     fun everyMessageIsHeardInOrderBySlowCollector() = runTest {
-        haListening()
         val heard = mutableListOf<Heard>()
-        listening(into = heard, pause = 100)
+        listening(ha(), into = heard, pause = 100)
         api.socket.emit(mapOf(door to press("on")))
         api.socket.emit(mapOf(door to press("off")))
         after(1_000)
@@ -641,10 +672,10 @@ class HomeAssistantTest {
     /** Fails if a message without the listened ids is dropped, or carries the watched ones. */
     @Test
     fun aMessageWithNoListenedIdStillDeliversThemAsNull() = runTest {
-        val ha = haListening()
+        val ha = ha()
         ha.watch(flowOf(setOf("vacuum.hoover")))
         val heard = mutableListOf<Heard>()
-        listening(into = heard)
+        listening(ha, into = heard)
         api.socket.emit(mapOf("vacuum.hoover" to hoover))
         runCurrent()
         assertThat(heard).hasSize(1)
@@ -654,9 +685,8 @@ class HomeAssistantTest {
     /** Fails if the first message of a socket isn't marked, a later one is, or a reopened socket isn't marked again. */
     @Test
     fun theFirstMessageAfterOpeningIsMarkedOpened() = runTest {
-        haListening()
         val heard = mutableListOf<Heard>()
-        listening(into = heard)
+        listening(ha(), into = heard)
         api.socket.emit(mapOf(door to press("off")))
         api.socket.emit(mapOf(door to press("on")))
         runCurrent()
@@ -673,8 +703,8 @@ class HomeAssistantTest {
     @Test
     fun aRefusedTokenClosesTheListenedSocketUntilACheck() = runTest {
         lit.value = false
-        val ha = haListening()
-        listening()
+        val ha = ha()
+        listening(ha)
         api.dropSocket(HaProblem.TOKEN_REFUSED)
         runCurrent()
         after(600_000)
@@ -684,23 +714,38 @@ class HomeAssistantTest {
         assertThat(api.follows).hasSize(2)
     }
 
+    /** Fails if a listening socket that drops leaves no problem, or its next message doesn't clear it. */
+    @Test
+    fun theListeningSocketRecordsAndClearsTheLinksProblem() = runTest {
+        val ha = ha()
+        listening(ha)
+        api.dropSocket(HaProblem.UNREACHABLE)
+        runCurrent()
+        assertThat(ha.problem.value).isEqualTo(HaProblem.UNREACHABLE)
+        after(retryDelayMillis(0))
+        api.socket.emit(mapOf(door to press("off")))
+        runCurrent()
+        assertThat(ha.problem.value).isNull()
+    }
+
     /** Fails if a picture reaches Home Assistant after a refused token. */
     @Test
     fun aPictureIsRefusedLocallyAfterARefusedToken() = runTest {
-        val ha = haListening()
-        listening()
+        val ha = ha()
+        listening(ha)
         api.dropSocket(HaProblem.TOKEN_REFUSED)
         runCurrent()
         assertThat(refusal { ha.picture("camera.door", 5_000) }).isEqualTo(HaProblem.TOKEN_REFUSED)
         assertThat(api.calls).isEmpty()
     }
 
-    /** Fails if a picture that times out while the socket is live puts a line up that nothing would clear. */
+    /** Fails if a picture that times out while the watched socket is live puts a line up that nothing would clear. */
     @Test
     fun aFailedPictureWhileTheSocketIsLiveIsNotTheLinksProblem() = runTest {
-        val ha = haListening()
-        listening()
-        api.socket.emit(mapOf(door to press("off")))
+        val ha = ha()
+        ha.watch(flowOf(setOf("vacuum.hoover")))
+        listening(ha)
+        api.socket.emit(mapOf("vacuum.hoover" to hoover))
         runCurrent()
         api.pictureProblem = HaProblem.UNREACHABLE
         assertThat(refusal { ha.picture("camera.door", 5_000) }).isEqualTo(HaProblem.UNREACHABLE)
@@ -710,7 +755,7 @@ class HomeAssistantTest {
     /** Fails if a picture isn't the API's bytes, or a camera with none isn't null. */
     @Test
     fun aPictureIsReadThroughTheLink() = runTest {
-        val ha = haListening()
+        val ha = ha()
         api.pictures["camera.door"] = byteArrayOf(1, 2, 3)
         assertThat(ha.picture("camera.door", 5_000)).isEqualTo(byteArrayOf(1, 2, 3))
         assertThat(ha.picture("camera.gate", 5_000)).isNull()
@@ -721,8 +766,7 @@ class HomeAssistantTest {
     @Test
     fun stoppingListeningClosesTheDarkSocket() = runTest {
         lit.value = false
-        haListening()
-        val job = listening()
+        val job = listening(ha())
         assertThat(api.follows).hasSize(1)
         job.cancel()
         runCurrent()

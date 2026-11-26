@@ -50,7 +50,7 @@ private val PASSING_PROBLEMS = setOf(HaProblem.UNREACHABLE, HaProblem.OFFLINE)
 
 private class SocketEnded : Exception("The Home Assistant socket ended")
 
-/** What the socket follows, and for which link; a new generation reopens it. */
+/** What a socket follows, and for which link; a new generation reopens it. */
 private data class Follow(val link: HomeAssistantLink, val generation: Int, val ids: Set<String>)
 
 /** One socket message about the always-followed entities: each as the message left it, a missing one null. [opened] marks the full read as a socket opens. */
@@ -62,9 +62,10 @@ class Heard(val states: Map<String, EntityState?>, val opened: Boolean) {
 private data class Message(val states: Map<String, EntityState?>, val opened: Boolean)
 
 /**
- * The one way to Home Assistant (11 §4.3): its entities as last read, the link's [problem], and one socket following
- * what screens [watch], open only while a link is saved and the screen is lit. After a refused token nothing but
- * [check] reaches Home Assistant, which can ban an address after failed logins, until a Check of the saved link succeeds.
+ * The one way to Home Assistant (11 §4.3): its entities as last read, the link's [problem], one socket following what
+ * screens [watch], open only while a link is saved and the screen is lit, and one of its own for what [listen] follows,
+ * open whatever the screen shows. After a refused token nothing but [check] reaches Home Assistant, which can ban an
+ * address after failed logins, until a Check of the saved link succeeds.
  */
 @Singleton
 class HomeAssistant(
@@ -110,7 +111,7 @@ class HomeAssistant(
 
     private val listened = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Where [listen]'s collector takes the socket's messages from; guarded by [lock]. */
+    /** Where [listen]'s collector takes the listening socket's messages from; guarded by [lock]. */
     private var heard: Channel<Heard>? = null
 
     private val watchers = MutableStateFlow<Map<Int, Set<String>>>(emptyMap())
@@ -251,14 +252,11 @@ class HomeAssistant(
             }
         }
         val union = watchers.map { it.values.flatten().toSet() }.distinctUntilChanged()
-        // Lit, the socket follows what is watched and listened; dark, only what is listened.
-        val followed = combine(union, listened, lit) { watched, always, isLit -> if (isLit) watched + always else always }
-            .distinctUntilChanged()
-        scope.launch { followed.collect { HaCapture.keep = it } }
+        scope.launch { combine(union, listened) { watched, always -> watched + always }.collect { HaCapture.keep = it } }
+        val refused = _problem.map { it == HaProblem.TOKEN_REFUSED }.distinctUntilChanged()
         scope.launch {
-            val refused = _problem.map { it == HaProblem.TOKEN_REFUSED }.distinctUntilChanged()
-            combine(_link, generation, followed, refused) { link, gen, ids, isRefused ->
-                link?.takeIf { ids.isNotEmpty() && !isRefused }?.let { Follow(it, gen, ids) }
+            combine(_link, generation, lit, union, refused) { link, gen, isLit, ids, isRefused ->
+                link?.takeIf { isLit && ids.isNotEmpty() && !isRefused }?.let { Follow(it, gen, ids) }
             }
                 .distinctUntilChanged()
                 .collectLatest { follow ->
@@ -267,44 +265,65 @@ class HomeAssistant(
                     }
                 }
         }
-    }
-
-    /** The socket for [follow], reopened with backoff; its first event after each open is the full read (11 §4.3). */
-    private suspend fun following(follow: Follow) = try {
-        flow {
-            var opened = true
-            emitAll(
-                api.follow(follow.link, follow.ids).map { states -> Message(states, opened).also { opened = false } }.catch { e ->
-                    // Retrying would send the refused token again; a Check or a new link restarts this.
-                    if (e is HomeAssistantException && e.problem == HaProblem.TOKEN_REFUSED) {
-                        record(follow.link, e.problem)
-                        awaitCancellation()
-                    }
-                    throw e
-                },
-            )
-            throw SocketEnded()
-        }
-            .retryWithBackoff { e ->
-                socketClosed()
-                // A refused subscription (too old a Home Assistant) would otherwise retry for ever behind Checking.
-                if (e is HomeAssistantException) record(follow.link, if (e.problem == HaProblem.REFUSED) HaProblem.UNREACHABLE else e.problem)
-                Log.w(TAG, "The socket dropped (${e::class.simpleName}); reopening")
+        scope.launch {
+            combine(_link, generation, listened, refused) { link, gen, ids, isRefused ->
+                link?.takeIf { ids.isNotEmpty() && !isRefused }?.let { Follow(it, gen, ids) }
             }
-            .collect { (states, opened) ->
-                synchronized(lock) {
-                    if (follow.link == _link.value) {
-                        _entities.update { it + states }
-                        if (liveIds.isEmpty()) _liveSince.value = clock.nowMillis()
-                        liveIds = follow.ids
-                        cleared()
-                        val always = listened.value
-                        if (always.isNotEmpty()) heard?.trySend(Heard(always.associateWith { states[it] }, opened))
+                .distinctUntilChanged()
+                .collectLatest { follow ->
+                    if (follow != null) {
+                        polling(TAG) { listening(follow) }
                     }
                 }
+        }
+    }
+
+    /** The socket for [follow], reopened with backoff, [dropped] running as it closes; its first message after each open is marked. */
+    private fun socket(follow: Follow, dropped: () -> Unit): Flow<Message> = flow {
+        var opened = true
+        emitAll(
+            api.follow(follow.link, follow.ids).map { states -> Message(states, opened).also { opened = false } }.catch { e ->
+                // Retrying would send the refused token again; a Check or a new link restarts this.
+                if (e is HomeAssistantException && e.problem == HaProblem.TOKEN_REFUSED) {
+                    record(follow.link, e.problem)
+                    awaitCancellation()
+                }
+                throw e
+            },
+        )
+        throw SocketEnded()
+    }
+        .retryWithBackoff { e ->
+            dropped()
+            // A refused subscription (too old a Home Assistant) would otherwise retry for ever behind Checking.
+            if (e is HomeAssistantException) record(follow.link, if (e.problem == HaProblem.REFUSED) HaProblem.UNREACHABLE else e.problem)
+            Log.w(TAG, "The socket dropped (${e::class.simpleName}); reopening")
+        }
+
+    /** The watched socket; its first event after each open is the full read (11 §4.3). */
+    private suspend fun following(follow: Follow) = try {
+        socket(follow, ::socketClosed).collect { (states, _) ->
+            synchronized(lock) {
+                if (follow.link == _link.value) {
+                    _entities.update { it + states }
+                    if (liveIds.isEmpty()) _liveSince.value = clock.nowMillis()
+                    liveIds = follow.ids
+                    cleared()
+                }
             }
+        }
     } finally {
         socketClosed()
+    }
+
+    /** The listening socket: every message goes to [listen]'s collector as it came. */
+    private suspend fun listening(follow: Follow) = socket(follow) {}.collect { (states, opened) ->
+        synchronized(lock) {
+            if (follow.link == _link.value) {
+                cleared()
+                heard?.trySend(Heard(follow.ids.associateWith { states[it] }, opened))
+            }
+        }
     }
 
     private fun socketClosed() = synchronized(lock) {

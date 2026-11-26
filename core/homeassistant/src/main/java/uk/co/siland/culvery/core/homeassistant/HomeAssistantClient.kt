@@ -205,7 +205,11 @@ class HomeAssistantClient internal constructor(
             .readTimeout(Duration.ofMillis(timeoutMs))
             .writeTimeout(Duration.ofMillis(timeoutMs))
             .build()
-        val answer = send(HaCall.PICTURE, patient, request(link, "api", "camera_proxy", entityId), missingIsNull = true)
+        val answer = try {
+            send(HaCall.PICTURE, patient, request(link, "api", "camera_proxy", entityId), missingIsNull = true, maxBytes = MAX_PICTURE_BYTES)
+        } catch (e: BodyTooLarge) {
+            return null
+        }
         val type = answer.headers["Content-Type"]?.substringBefore(';')?.trim()?.lowercase()
         return answer.bytes.takeIf { answer.code != HTTP_NOT_FOUND && type in PICTURE_TYPES }
     }
@@ -400,12 +404,18 @@ class HomeAssistantClient internal constructor(
     private suspend fun send(what: HaCall, link: HomeAssistantLink, builder: Request.Builder, missingIsNull: Boolean = false): Answer =
         send(what, clientsFor(link).rest, builder, missingIsNull)
 
-    private suspend fun send(what: HaCall, client: OkHttpClient, builder: Request.Builder, missingIsNull: Boolean = false): Answer {
+    private suspend fun send(
+        what: HaCall,
+        client: OkHttpClient,
+        builder: Request.Builder,
+        missingIsNull: Boolean = false,
+        maxBytes: Long? = null,
+    ): Answer {
         val answer = try {
-            client.newCall(builder.build()).await(if (what == HaCall.PICTURE) MAX_PICTURE_BYTES else MAX_ANSWER_BYTES)
+            client.newCall(builder.build()).await(maxBytes ?: MAX_ANSWER_BYTES)
         } catch (e: IOException) {
-            // A picture too long to take is no picture.
-            if (e is BodyTooLarge && what == HaCall.PICTURE) return Answer(HTTP_NOT_FOUND, ByteArray(0))
+            // A caller that sets its own limit says what a longer body means.
+            if (e is BodyTooLarge && maxBytes != null) throw e
             Log.w(TAG, "${what.label} failed (${e::class.simpleName})")
             throw HomeAssistantException(failureProblem(e))
         }
