@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -573,5 +574,160 @@ class HomeAssistantTest {
         api.failNext = HaProblem.UNREACHABLE
         assertThat(refusal { ha.registry() }).isEqualTo(HaProblem.UNREACHABLE)
         assertThat(ha.problem.value).isEqualTo(HaProblem.UNREACHABLE)
+    }
+
+    private val door = "binary_sensor.v"
+
+    private fun press(state: String) = entityState(door, state)
+
+    private fun TestScope.listening(ids: Set<String> = setOf(door), into: MutableList<Heard> = mutableListOf(), pause: Long = 0) =
+        backgroundScope.launch { testListen(ids, into, pause) }.also { runCurrent() }
+
+    private suspend fun testListen(ids: Set<String>, into: MutableList<Heard>, pause: Long) = currentHa.listen(flowOf(ids)).collect {
+        if (pause > 0) delay(pause)
+        into += it
+    }
+
+    private lateinit var currentHa: HomeAssistant
+
+    private fun TestScope.haListening(): HomeAssistant = ha().also { currentHa = it }
+
+    /** Fails if the dark screen closes the socket of an entity that is listened to. */
+    @Test
+    fun theSocketStaysOpenInTheDarkForListenedIds() = runTest {
+        lit.value = false
+        haListening()
+        listening()
+        after(60_000)
+        assertThat(api.follows).containsExactly(setOf(door))
+        assertThat(api.cancels).isEqualTo(0)
+    }
+
+    /** Fails if a lit screen follows only the listened ids, or only the watched. */
+    @Test
+    fun litFollowsTheListenedAndTheWatched() = runTest {
+        val ha = haListening()
+        ha.watch(flowOf(setOf("vacuum.hoover")))
+        listening()
+        assertThat(api.follows.last()).containsExactly("vacuum.hoover", door)
+        assertThat(api.follows.size - api.cancels).isEqualTo(1)
+        lit.value = false
+        runCurrent()
+        assertThat(api.follows.last()).containsExactly(door)
+    }
+
+    /** Fails if a socket opens in the dark for watched ids alone. */
+    @Test
+    fun darkWithNothingListenedOpensNoSocket() = runTest {
+        lit.value = false
+        val ha = haListening()
+        ha.watch(flowOf(setOf("vacuum.hoover")))
+        after(60_000)
+        assertThat(api.follows).isEmpty()
+    }
+
+    /** Fails if a press that is on for one message is lost to a slow collector, or the order changes. */
+    @Test
+    fun everyMessageIsHeardInOrderBySlowCollector() = runTest {
+        haListening()
+        val heard = mutableListOf<Heard>()
+        listening(into = heard, pause = 100)
+        api.socket.emit(mapOf(door to press("on")))
+        api.socket.emit(mapOf(door to press("off")))
+        after(1_000)
+        assertThat(heard.map { it.states[door]?.state }).containsExactly("on", "off").inOrder()
+    }
+
+    /** Fails if a message without the listened ids is dropped, or carries the watched ones. */
+    @Test
+    fun aMessageWithNoListenedIdStillDeliversThemAsNull() = runTest {
+        val ha = haListening()
+        ha.watch(flowOf(setOf("vacuum.hoover")))
+        val heard = mutableListOf<Heard>()
+        listening(into = heard)
+        api.socket.emit(mapOf("vacuum.hoover" to hoover))
+        runCurrent()
+        assertThat(heard).hasSize(1)
+        assertThat(heard.single().states).containsExactly(door, null)
+    }
+
+    /** Fails if the first message of a socket isn't marked, a later one is, or a reopened socket isn't marked again. */
+    @Test
+    fun theFirstMessageAfterOpeningIsMarkedOpened() = runTest {
+        haListening()
+        val heard = mutableListOf<Heard>()
+        listening(into = heard)
+        api.socket.emit(mapOf(door to press("off")))
+        api.socket.emit(mapOf(door to press("on")))
+        runCurrent()
+        assertThat(heard.map { it.opened }).containsExactly(true, false).inOrder()
+        api.dropSocket(HaProblem.UNREACHABLE)
+        runCurrent()
+        after(retryDelayMillis(0))
+        api.socket.emit(mapOf(door to press("off")))
+        runCurrent()
+        assertThat(heard.map { it.opened }).containsExactly(true, false, true).inOrder()
+    }
+
+    /** Fails if a refused token leaves the listened socket opening again, or a Check doesn't reopen it. */
+    @Test
+    fun aRefusedTokenClosesTheListenedSocketUntilACheck() = runTest {
+        lit.value = false
+        val ha = haListening()
+        listening()
+        api.dropSocket(HaProblem.TOKEN_REFUSED)
+        runCurrent()
+        after(600_000)
+        assertThat(api.follows).hasSize(1)
+        ha.check(TEST_LINK)
+        runCurrent()
+        assertThat(api.follows).hasSize(2)
+    }
+
+    /** Fails if a picture reaches Home Assistant after a refused token. */
+    @Test
+    fun aPictureIsRefusedLocallyAfterARefusedToken() = runTest {
+        val ha = haListening()
+        listening()
+        api.dropSocket(HaProblem.TOKEN_REFUSED)
+        runCurrent()
+        assertThat(refusal { ha.picture("camera.door", 5_000) }).isEqualTo(HaProblem.TOKEN_REFUSED)
+        assertThat(api.calls).isEmpty()
+    }
+
+    /** Fails if a picture that times out while the socket is live puts a line up that nothing would clear. */
+    @Test
+    fun aFailedPictureWhileTheSocketIsLiveIsNotTheLinksProblem() = runTest {
+        val ha = haListening()
+        listening()
+        api.socket.emit(mapOf(door to press("off")))
+        runCurrent()
+        api.pictureProblem = HaProblem.UNREACHABLE
+        assertThat(refusal { ha.picture("camera.door", 5_000) }).isEqualTo(HaProblem.UNREACHABLE)
+        assertThat(ha.problem.value).isNull()
+    }
+
+    /** Fails if a picture isn't the API's bytes, or a camera with none isn't null. */
+    @Test
+    fun aPictureIsReadThroughTheLink() = runTest {
+        val ha = haListening()
+        api.pictures["camera.door"] = byteArrayOf(1, 2, 3)
+        assertThat(ha.picture("camera.door", 5_000)).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(ha.picture("camera.gate", 5_000)).isNull()
+        assertThat(api.calls).containsExactly("picture camera.door", "picture camera.gate")
+    }
+
+    /** Fails if the dark socket outlives its listener. */
+    @Test
+    fun stoppingListeningClosesTheDarkSocket() = runTest {
+        lit.value = false
+        haListening()
+        val job = listening()
+        assertThat(api.follows).hasSize(1)
+        job.cancel()
+        runCurrent()
+        assertThat(api.cancels).isEqualTo(1)
+        after(60_000)
+        assertThat(api.follows).hasSize(1)
     }
 }

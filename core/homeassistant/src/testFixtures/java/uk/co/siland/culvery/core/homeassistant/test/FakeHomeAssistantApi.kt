@@ -20,7 +20,7 @@ class FakeHomeAssistantApi : HomeAssistantApi {
 
     private val _calls = mutableListOf<String>()
 
-    /** `"certificate"`, `"check"`, `"states"`, `"state vacuum.hoover"`, `"service vacuum/start vacuum.hoover"`, `"… preset_mode=eco"`. */
+    /** `"certificate"`, `"check"`, `"states"`, `"state vacuum.hoover"`, `"picture camera.door"`, `"service vacuum/start vacuum.hoover"`, `"… preset_mode=eco"`. */
     val calls: List<String> get() = _calls
 
     private val _checked = mutableListOf<HomeAssistantLink>()
@@ -51,6 +51,12 @@ class FakeHomeAssistantApi : HomeAssistantApi {
 
     /** [registry] fails with this when set. */
     var registryProblem: HaProblem? = null
+
+    /** What [picture] returns for each camera; one with no entry has no picture. */
+    val pictures: MutableMap<String, ByteArray?> = mutableMapOf()
+
+    /** [picture] fails with this when set. */
+    var pictureProblem: HaProblem? = null
 
     /** What every open follow emits. */
     val socket = MutableSharedFlow<Map<String, EntityState?>>(extraBufferCapacity = 16)
@@ -97,6 +103,13 @@ class FakeHomeAssistantApi : HomeAssistantApi {
         _calls += (listOf("service $domain/$service $entityId") + data.map { (k, v) -> "$k=$v" }).joinToString(" ")
         failIfAsked()
         onService(domain, service, entityId, data)
+    }
+
+    override suspend fun picture(link: HomeAssistantLink, entityId: String, timeoutMs: Long): ByteArray? {
+        _calls += "picture $entityId"
+        failIfAsked()
+        pictureProblem?.let { throw HomeAssistantException(it) }
+        return pictures[entityId]
     }
 
     override suspend fun registry(link: HomeAssistantLink): List<RegistryEntry> {

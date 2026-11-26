@@ -7,6 +7,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,14 @@ private class SocketEnded : Exception("The Home Assistant socket ended")
 
 /** What the socket follows, and for which link; a new generation reopens it. */
 private data class Follow(val link: HomeAssistantLink, val generation: Int, val ids: Set<String>)
+
+/** One socket message about the always-followed entities: each as the message left it, a missing one null. [opened] marks the full read as a socket opens. */
+class Heard(val states: Map<String, EntityState?>, val opened: Boolean) {
+    override fun toString() = "Heard(${states.size} entities, opened=$opened)"
+}
+
+/** One message of the open socket, and whether it is the first since the socket opened. */
+private data class Message(val states: Map<String, EntityState?>, val opened: Boolean)
 
 /**
  * The one way to Home Assistant (11 §4.3): its entities as last read, the link's [problem], and one socket following
@@ -97,6 +107,11 @@ class HomeAssistant(
 
     /** When the open socket reported its first event; null while no socket is live (12 §6). */
     val liveSince: StateFlow<Long?> = _liveSince.asStateFlow()
+
+    private val listened = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Where [listen]'s collector takes the socket's messages from; guarded by [lock]. */
+    private var heard: Channel<Heard>? = null
 
     private val watchers = MutableStateFlow<Map<Int, Set<String>>>(emptyMap())
     private val nextWatcher = AtomicInteger()
@@ -178,6 +193,32 @@ class HomeAssistant(
         return matched
     }
 
+    /**
+     * Follows [ids] whatever the screen shows, and gives every socket message about them, in order, none dropped however
+     * slow the collector. For one collector; collecting again replaces the ids.
+     */
+    fun listen(ids: Flow<Set<String>>): Flow<Heard> = flow {
+        val queue = Channel<Heard>(Channel.UNLIMITED)
+        synchronized(lock) { heard = queue }
+        try {
+            coroutineScope {
+                launch { ids.collect { listened.value = it } }
+                for (message in queue) emit(message)
+            }
+        } finally {
+            synchronized(lock) {
+                if (heard === queue) {
+                    heard = null
+                    listened.value = emptySet()
+                }
+            }
+            queue.close()
+        }
+    }
+
+    /** A camera entity's picture now; null when Home Assistant has none to give. */
+    suspend fun picture(entityId: String, timeoutMs: Long): ByteArray? = calling { link -> api.picture(link, entityId, timeoutMs) }
+
     /** A screen follows [ids] while it shows; call the result when it goes. */
     fun watch(ids: Flow<Set<String>>): () -> Unit {
         val key = nextWatcher.getAndIncrement()
@@ -210,11 +251,14 @@ class HomeAssistant(
             }
         }
         val union = watchers.map { it.values.flatten().toSet() }.distinctUntilChanged()
-        scope.launch { union.collect { HaCapture.keep = it } }
+        // Lit, the socket follows what is watched and listened; dark, only what is listened.
+        val followed = combine(union, listened, lit) { watched, always, isLit -> if (isLit) watched + always else always }
+            .distinctUntilChanged()
+        scope.launch { followed.collect { HaCapture.keep = it } }
         scope.launch {
             val refused = _problem.map { it == HaProblem.TOKEN_REFUSED }.distinctUntilChanged()
-            combine(_link, generation, lit, union, refused) { link, gen, isLit, ids, isRefused ->
-                link?.takeIf { isLit && ids.isNotEmpty() && !isRefused }?.let { Follow(it, gen, ids) }
+            combine(_link, generation, followed, refused) { link, gen, ids, isRefused ->
+                link?.takeIf { ids.isNotEmpty() && !isRefused }?.let { Follow(it, gen, ids) }
             }
                 .distinctUntilChanged()
                 .collectLatest { follow ->
@@ -228,8 +272,9 @@ class HomeAssistant(
     /** The socket for [follow], reopened with backoff; its first event after each open is the full read (11 §4.3). */
     private suspend fun following(follow: Follow) = try {
         flow {
+            var opened = true
             emitAll(
-                api.follow(follow.link, follow.ids).catch { e ->
+                api.follow(follow.link, follow.ids).map { states -> Message(states, opened).also { opened = false } }.catch { e ->
                     // Retrying would send the refused token again; a Check or a new link restarts this.
                     if (e is HomeAssistantException && e.problem == HaProblem.TOKEN_REFUSED) {
                         record(follow.link, e.problem)
@@ -246,13 +291,15 @@ class HomeAssistant(
                 if (e is HomeAssistantException) record(follow.link, if (e.problem == HaProblem.REFUSED) HaProblem.UNREACHABLE else e.problem)
                 Log.w(TAG, "The socket dropped (${e::class.simpleName}); reopening")
             }
-            .collect { states ->
+            .collect { (states, opened) ->
                 synchronized(lock) {
                     if (follow.link == _link.value) {
                         _entities.update { it + states }
                         if (liveIds.isEmpty()) _liveSince.value = clock.nowMillis()
                         liveIds = follow.ids
                         cleared()
+                        val always = listened.value
+                        if (always.isNotEmpty()) heard?.trySend(Heard(always.associateWith { states[it] }, opened))
                     }
                 }
             }

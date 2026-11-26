@@ -9,4 +9,5 @@ enum class HaCall(val label: String) {
     SOCKET("socket"),
     REGISTRY("registry"),
     CERTIFICATE("certificate"),
+    PICTURE("picture"),
 }

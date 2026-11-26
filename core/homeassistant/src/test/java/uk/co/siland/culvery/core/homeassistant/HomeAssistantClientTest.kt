@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -238,6 +239,83 @@ class HomeAssistantClientTest {
             repeat(4) { assertThat(tls.takeRequest().getHeader("Authorization")).isEqualTo("Bearer test-token") }
             assertThat(api.pinnedHttp(bridgePin).connectionPool).isNotSameInstanceAs(api.http.connectionPool)
         }
+    }
+
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+
+    private fun picture(type: String, body: ByteArray, code: Int = 200) =
+        server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type", type).setBody(Buffer().write(body)))
+
+    @Test
+    fun aPictureComesBackAsItsBytes() = runBlocking<Unit> {
+        picture("image/jpeg", jpeg)
+        assertThat(api.picture(link, "camera.door_fluent", 5_000)).isEqualTo(jpeg)
+        assertThat(server.takeRequest().path).isEqualTo("/api/camera_proxy/camera.door_fluent")
+    }
+
+    @Test
+    fun aPngIsAPicture() = runBlocking<Unit> {
+        picture("image/png", byteArrayOf(1, 2, 3, 4))
+        assertThat(api.picture(link, "camera.door_fluent", 5_000)).isEqualTo(byteArrayOf(1, 2, 3, 4))
+    }
+
+    @Test
+    fun htmlIsNoPicture() = runBlocking<Unit> {
+        picture("text/html; charset=utf-8", "<html>login</html>".toByteArray())
+        assertThat(api.picture(link, "camera.door_fluent", 5_000)).isNull()
+    }
+
+    @Test
+    fun aPictureOverFourMegabytesIsNoPicture() = runBlocking<Unit> {
+        picture("image/jpeg", ByteArray(MAX_PICTURE_BYTES.toInt() + 1))
+        assertThat(api.picture(link, "camera.door_fluent", 5_000)).isNull()
+    }
+
+    @Test
+    fun aMissingCameraIsNoPicture() = runBlocking<Unit> {
+        answer(404, "Not found")
+        assertThat(api.picture(link, "camera.door_fluent", 5_000)).isNull()
+    }
+
+    @Test
+    fun aPictureCarriesTheToken() = runBlocking<Unit> {
+        picture("image/jpeg", jpeg)
+        api.picture(link, "camera.door_fluent", 5_000)
+        assertThat(server.takeRequest().getHeader("Authorization")).isEqualTo("Bearer test-token")
+    }
+
+    @Test
+    fun aRefusedTokenOnAPictureIsTokenRefused() = runBlocking<Unit> {
+        answer(401)
+        assertThat(problemOf { api.picture(link, "camera.door_fluent", 5_000) }).isEqualTo(HaProblem.TOKEN_REFUSED)
+    }
+
+    @Test
+    fun aSlowPictureWaitsItsOwnTimeout() = runBlocking<Unit> {
+        server.enqueue(
+            MockResponse().setHeader("Content-Type", "image/jpeg").setBody(Buffer().write(jpeg)).setBodyDelay(6, TimeUnit.SECONDS),
+        )
+        assertThat(api.picture(link, "camera.door_fluent", 10_000)).isEqualTo(jpeg)
+    }
+
+    @Test
+    fun aPictureGoesThroughThePinnedClient() = runBlocking<Unit> {
+        tlsServer("bridge").use { tls ->
+            tls.enqueue(MockResponse().setHeader("Content-Type", "image/jpeg").setBody(Buffer().write(jpeg)))
+            assertThat(api.picture(tls.pinned(), "camera.door_fluent", 5_000)).isEqualTo(jpeg)
+            assertThat(tls.takeRequest().getHeader("Authorization")).isEqualTo("Bearer test-token")
+        }
+        tlsServer("other").use { tls ->
+            assertThat(problemOf { api.picture(tls.pinned(), "camera.door_fluent", 5_000) }).isEqualTo(HaProblem.CERTIFICATE_CHANGED)
+            assertThat(tls.requestCount).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun aPictureIsNeverCaptured() = runBlocking<Unit> {
+        picture("image/jpeg", jpeg)
+        api.picture(link, "camera.door_fluent", 5_000)
+        assertThat(captured).isEmpty()
     }
 
     @Test

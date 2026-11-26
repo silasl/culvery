@@ -33,6 +33,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import uk.co.siland.culvery.core.net.AndroidNetwork
 import uk.co.siland.culvery.core.net.Answer
+import uk.co.siland.culvery.core.net.BodyTooLarge
 import uk.co.siland.culvery.core.net.await
 import uk.co.siland.culvery.core.net.homeHttpClient
 
@@ -44,6 +45,9 @@ const val PING_MS = 30_000L
 
 /** A whole `GET /api/states` runs to some hundreds of KB; past this isn't Home Assistant's answer. */
 const val MAX_ANSWER_BYTES = 4_000_000L
+
+/** A picture may be this long (26 §5.4). */
+const val MAX_PICTURE_BYTES = 4_000_000L
 
 /** Frames the socket may have waiting for the collector; a fuller queue ends the socket. */
 internal const val SOCKET_QUEUE = 256
@@ -60,6 +64,7 @@ private const val HTTP_FORBIDDEN = 403
 private const val HTTP_NOT_FOUND = 404
 private const val SUBSCRIPTION_ID = 1
 private const val NORMAL_CLOSURE = 1000
+private val PICTURE_TYPES = setOf("image/jpeg", "image/png")
 private val JSON_TYPE = "application/json".toMediaType()
 
 /** Why a call to Home Assistant failed (11 §6). */
@@ -92,6 +97,12 @@ interface HomeAssistantApi {
         entityId: String,
         data: Map<String, String> = emptyMap(),
     )
+
+    /**
+     * `GET /api/camera_proxy/<entityId>`, waiting up to [timeoutMs]. The bytes of a JPEG or PNG; null on 404, on any other
+     * content type and on a longer body. Never captured.
+     */
+    suspend fun picture(link: HomeAssistantLink, entityId: String, timeoutMs: Long): ByteArray?
 
     /** The entity registry as Home Assistant lists it for display (12 §4.1), read over its own short socket. */
     suspend fun registry(link: HomeAssistantLink): List<RegistryEntry>
@@ -186,6 +197,17 @@ class HomeAssistantClient internal constructor(
     override suspend fun state(link: HomeAssistantLink, entityId: String): EntityState? {
         val answer = send(HaCall.STATE, link, request(link, "api", "states", entityId), missingIsNull = true)
         return if (answer.code == HTTP_NOT_FOUND) null else read(HaCall.STATE, answer, HaJson::state)
+    }
+
+    override suspend fun picture(link: HomeAssistantLink, entityId: String, timeoutMs: Long): ByteArray? {
+        val patient = clientsFor(link).rest.newBuilder()
+            .callTimeout(Duration.ofMillis(timeoutMs))
+            .readTimeout(Duration.ofMillis(timeoutMs))
+            .writeTimeout(Duration.ofMillis(timeoutMs))
+            .build()
+        val answer = send(HaCall.PICTURE, patient, request(link, "api", "camera_proxy", entityId), missingIsNull = true)
+        val type = answer.headers["Content-Type"]?.substringBefore(';')?.trim()?.lowercase()
+        return answer.bytes.takeIf { answer.code != HTTP_NOT_FOUND && type in PICTURE_TYPES }
     }
 
     override suspend fun callService(link: HomeAssistantLink, domain: String, service: String, entityId: String, data: Map<String, String>) {
@@ -380,12 +402,14 @@ class HomeAssistantClient internal constructor(
 
     private suspend fun send(what: HaCall, client: OkHttpClient, builder: Request.Builder, missingIsNull: Boolean = false): Answer {
         val answer = try {
-            client.newCall(builder.build()).await(MAX_ANSWER_BYTES)
+            client.newCall(builder.build()).await(if (what == HaCall.PICTURE) MAX_PICTURE_BYTES else MAX_ANSWER_BYTES)
         } catch (e: IOException) {
+            // A picture too long to take is no picture.
+            if (e is BodyTooLarge && what == HaCall.PICTURE) return Answer(HTTP_NOT_FOUND, ByteArray(0))
             Log.w(TAG, "${what.label} failed (${e::class.simpleName})")
             throw HomeAssistantException(failureProblem(e))
         }
-        capture(what, answer.text)
+        if (what != HaCall.PICTURE) capture(what, answer.text)
         when {
             answer.code in 200..299 -> Unit
             // No token was sent, so only an IP ban's 403 says more than "not Home Assistant".
