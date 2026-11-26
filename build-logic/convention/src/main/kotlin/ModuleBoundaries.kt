@@ -7,12 +7,15 @@ import org.gradle.api.artifacts.ProjectDependency
  * ":provider:calendar-google" and ":capability:calendar-testkit" are both family "calendar".
  */
 object ModuleBoundaries {
+    /** Only providers talk to Home Assistant; a capability asks its provider. */
+    private const val HOME_ASSISTANT = ":core:homeassistant"
+
     fun violation(from: String, to: String, configuration: String): String? {
         // AGP wires every Android library's androidTest variant with a ProjectDependency on itself
         // (e.g. debugAndroidTestCompileClasspath); that's not a real cross-module edge to police.
         val allowed = if (to == from) true else when (kind(from)) {
             "core" -> kind(to) == "core"
-            "capability" -> kind(to) == "core" || (kind(to) == "capability" && family(to) == family(from))
+            "capability" -> (kind(to) == "core" && to != HOME_ASSISTANT) || (kind(to) == "capability" && family(to) == family(from))
             "provider" -> kind(to) == "core" ||
                 to == ":capability:${family(from)}" ||
                 (to == ":capability:${family(from)}-testkit" && isTestOnly(configuration))

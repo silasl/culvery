@@ -78,6 +78,12 @@ class ModuleBoundariesTest {
         banned(":capability:door", ":capability:calendar")
         banned(":provider:door-ring", ":capability:weather")
         banned(":provider:calendar-google", ":capability:door")
+        allowed(":provider:door-reolink", ":capability:door")
+        allowed(":provider:door-reolink", ":core:homeassistant")
+        banned(":capability:door", ":provider:door-reolink")
+        banned(":capability:door", ":core:homeassistant")
+        banned(":provider:door-reolink", ":provider:door-ring")
+        banned(":core:homeassistant", ":capability:door")
     }
 
     @Test
