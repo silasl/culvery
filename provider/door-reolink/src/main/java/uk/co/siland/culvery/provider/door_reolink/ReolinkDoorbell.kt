@@ -19,15 +19,17 @@ internal data class ReolinkDoorbell(
     override fun toString() = "ReolinkDoorbell(motion=${motion != null}, person=${person != null}, camera=${camera != null}, battery=${battery != null})"
 }
 
-private fun visitors(entries: List<RegistryEntry>) =
+/** The Reolink doorbells' visitor rows, by entity id. */
+internal fun visitors(entries: List<RegistryEntry>) =
     entries.filter { it.platform == PLATFORM && it.domain == "binary_sensor" && it.translationKey == "visitor" }.sortedBy { it.entityId }
 
-/** The first Reolink doorbell's visitor id, or null when there is none. */
-internal fun firstVisitor(entries: List<RegistryEntry>): String? = visitors(entries).firstOrNull()?.entityId
-
 /** The first Reolink doorbell by its visitor's id, or null; [classes] gives each entity's `device_class` (ruling 6). */
-internal fun findDoorbell(entries: List<RegistryEntry>, classes: Map<String, String>): ReolinkDoorbell? {
-    val visitor = visitors(entries).firstOrNull() ?: return null
+internal fun findDoorbell(
+    entries: List<RegistryEntry>,
+    classes: Map<String, String>,
+    visitors: List<RegistryEntry> = visitors(entries),
+): ReolinkDoorbell? {
+    val visitor = visitors.firstOrNull() ?: return null
     val device = visitor.deviceId
     val siblings = entries
         .filter { it.platform == PLATFORM && device != null && it.deviceId == device }
@@ -45,9 +47,6 @@ internal fun findDoorbell(entries: List<RegistryEntry>, classes: Map<String, Str
         battery = first("sensor") { classes[it.entityId] == "battery" },
     )
 }
-
-/** How many Reolink doorbells [entries] hold, for the log. */
-internal fun doorbellCount(entries: List<RegistryEntry>): Int = visitors(entries).size
 
 /** Each kind of Reolink row as `domain:translation key`, once; the integration's constants, never the household's ids. */
 internal fun rowKinds(entries: List<RegistryEntry>): List<String> =

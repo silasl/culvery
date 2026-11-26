@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import uk.co.siland.culvery.capability.door.DoorCheckWords
 import uk.co.siland.culvery.capability.door.DoorProvider
 import uk.co.siland.culvery.capability.door.DoorStep
 import uk.co.siland.culvery.core.plugin.ApplicationScope
@@ -63,9 +64,7 @@ class RingProvider internal constructor(
 
     override val settingsNote: Flow<String?> = flowOf(null)
 
-    override val readsNotifications = true
-    override val checkTitle = checkNotifications(RING)
-    override val checkLine = CAPTURE_LINE
+    override val check = DoorCheckWords(checkNotifications(RING), CAPTURE_LINE)
 
     override fun refresh() {
         scope.launch { checks.value = Checks(appInstalled(), accessAllowed()) }

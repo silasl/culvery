@@ -84,7 +84,7 @@ class DoorHealth internal constructor(
             when {
                 !prefs.connected -> null
                 problem != null -> problem
-                provider.readsNotifications && prefs.unrecognisedRun >= UNRECOGNISED_LIMIT -> cantFullyRead(provider.descriptor.displayName)
+                provider.check != null && prefs.unrecognisedRun >= UNRECOGNISED_LIMIT -> cantFullyRead(provider.descriptor.displayName)
                 else -> null
             }
         }.distinctUntilChanged()

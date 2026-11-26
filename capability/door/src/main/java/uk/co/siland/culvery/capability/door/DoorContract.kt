@@ -83,6 +83,9 @@ data class DoorStep(
     val cantOpen: String? = null,
 )
 
+/** The notification check's title and line in Settings › Door. */
+data class DoorCheckWords(val title: String, val line: String)
+
 /** A doorbell as the capability asks about it (5 §3.2, §5.5, §6). */
 interface DoorProvider {
     val descriptor: ProviderDescriptor
@@ -96,12 +99,8 @@ interface DoorProvider {
     /** A line for Settings › Door alone; null when there is none. */
     val settingsNote: Flow<String?>
 
-    /** Read from an app's notifications: Settings offers the notification check, and the unrecognised-run rule applies. */
-    val readsNotifications: Boolean
-
-    /** The notification check's title and line; used only when [readsNotifications]. */
-    val checkTitle: String
-    val checkLine: String
+    /** Set when read from an app's notifications: Settings offers this check, and the unrecognised-run rule applies. */
+    val check: DoorCheckWords?
 
     /** Check the steps again, off the main thread. */
     fun refresh()

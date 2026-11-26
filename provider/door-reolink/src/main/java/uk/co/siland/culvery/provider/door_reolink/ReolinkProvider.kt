@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import uk.co.siland.culvery.capability.door.DoorCheckWords
 import uk.co.siland.culvery.capability.door.DoorProvider
 import uk.co.siland.culvery.capability.door.DoorStep
 import uk.co.siland.culvery.core.homeassistant.EntityState
@@ -50,9 +51,11 @@ internal class ReolinkProvider internal constructor(
 
     override val descriptor = ProviderDescriptor(REOLINK_PROVIDER_ID, "Reolink", Icons.DOORBELL, setOf(Feature.READ))
 
+    private fun sampled(isLinked: Boolean) = sampleOn && !isLinked
+
     override val steps: StateFlow<List<DoorStep>?> = combine(linked, listener.doorbell) { isLinked, doorbell ->
         isLinked?.let {
-            val sampled = sampleOn && !it
+            val sampled = sampled(it)
             val linkDone = it || sampled
             val foundDone = doorbell != null || sampled
             listOf(
@@ -65,7 +68,7 @@ internal class ReolinkProvider internal constructor(
     override val status: Flow<String?> = combine(linked, ha.problem, listener.looked, listener.doorbell, listener.latest) { isLinked, problem, looked, doorbell, latest ->
         when {
             isLinked == null -> null
-            !isLinked -> if (sampleOn) null else NOT_LINKED
+            !isLinked -> if (sampled(false)) null else NOT_LINKED
             problem != null -> problemLine(problem)
             looked && doorbell == null -> CANT_FIND
             doorbell != null && latest[doorbell.visitor]?.state == "unavailable" -> CANT_REACH
@@ -75,9 +78,7 @@ internal class ReolinkProvider internal constructor(
 
     override val settingsNote: Flow<String?> = listener.doorbell.map { if (it != null && it.camera == null) NO_PICTURE else null }
 
-    override val readsNotifications = false
-    override val checkTitle = ""
-    override val checkLine = ""
+    override val check: DoorCheckWords? = null
 
     override fun refresh() = listener.refresh()
 

@@ -32,7 +32,7 @@ import uk.co.siland.culvery.core.plugin.WallClock
 internal class FakeDoorProvider(
     var installed: Boolean = true,
     var access: Boolean = true,
-    override val readsNotifications: Boolean = true,
+    readsNotifications: Boolean = true,
     var answers: Boolean = true,
     var emptySteps: Boolean = false,
 ) : DoorProvider {
@@ -45,8 +45,7 @@ internal class FakeDoorProvider(
     override val steps: StateFlow<List<DoorStep>?> = _steps
     override val status: Flow<String?> = _status
     override val settingsNote: Flow<String?> = flowOf(null)
-    override val checkTitle = "Check Ring’s notifications"
-    override val checkLine = "Writes each notification’s details to the log."
+    override val check = DoorCheckWords("Check Ring’s notifications", "Writes each notification’s details to the log.").takeIf { readsNotifications }
 
     override fun refresh() {
         refreshes++

@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import uk.co.siland.culvery.capability.door.DoorCheckWords
 import uk.co.siland.culvery.capability.door.DoorStep
 
 @RunWith(AndroidJUnit4::class)
@@ -134,9 +135,7 @@ class RingProviderTest {
     @Test
     fun itReadsNotificationsAndSaysSoOnItsCheck() {
         val provider = provider()
-        assertThat(provider.readsNotifications).isTrue()
-        assertThat(provider.checkTitle).isEqualTo("Check Ring’s notifications")
-        assertThat(provider.checkLine).isEqualTo(CAPTURE_LINE)
+        assertThat(provider.check).isEqualTo(DoorCheckWords("Check Ring’s notifications", CAPTURE_LINE))
         assertThat(runBlocking { provider.settingsNote.first() }).isNull()
     }
 

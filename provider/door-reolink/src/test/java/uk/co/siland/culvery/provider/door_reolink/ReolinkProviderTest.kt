@@ -188,9 +188,7 @@ class ReolinkProviderTest {
     @Test
     fun itDoesNotReadNotifications() = runTest {
         val provider = provider()
-        assertThat(provider.readsNotifications).isFalse()
-        assertThat(provider.checkTitle).isEmpty()
-        assertThat(provider.checkLine).isEmpty()
+        assertThat(provider.check).isNull()
         assertThat(provider.descriptor.id).isEqualTo(REOLINK_PROVIDER_ID)
         assertThat(provider.descriptor.displayName).isEqualTo("Reolink")
     }

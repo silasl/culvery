@@ -277,7 +277,7 @@ internal fun DoorSettingsHost(
             lastHeard = lastHeard(service, p.lastHeardMillis, z),
             steps = steps.orEmpty(),
             note = note,
-            check = DoorCheck(provider.checkTitle, provider.checkLine, p.capturingAt(now)).takeIf { provider.readsNotifications },
+            check = provider.check?.let { DoorCheck(it.title, it.line, p.capturingAt(now)) },
             keep = p.keep,
             shortenTo = shortenTo,
             busy = shorten.busy,

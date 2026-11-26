@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import uk.co.siland.culvery.capability.door.BitmapSnapshot
 import uk.co.siland.culvery.capability.door.DoorEventSink
-import uk.co.siland.culvery.capability.door.DoorKind
 import uk.co.siland.culvery.capability.door.DoorNotice
 import uk.co.siland.culvery.capability.door.MAX_SNAPSHOT_PX
 import uk.co.siland.culvery.core.homeassistant.EntityState
@@ -119,23 +118,24 @@ internal class ReolinkListener @Inject constructor(
      * already found is kept rather than replaced by one missing Motion and the battery.
      */
     private suspend fun read() {
-        val (entries, classes) = flow {
+        val (entries, visitors, classes) = flow {
             ha.problem.first { it != HaProblem.TOKEN_REFUSED }
             val entries = ha.registry()
-            emit(entries to deviceClasses(entries))
+            val visitors = visitors(entries)
+            emit(Triple(entries, visitors, deviceClasses(visitors)))
         }
             .retryWithBackoff { e -> Log.w(TAG, "registry failed (${e::class.simpleName})") }
             .first()
-        val found = findDoorbell(entries, classes)
+        val found = findDoorbell(entries, classes, visitors)
         _doorbell.value = found
         _looked.value = true
-        Log.d(TAG, "doorbells found: ${doorbellCount(entries)}, parts: $found")
+        Log.d(TAG, "doorbells found: ${visitors.size}, parts: $found")
         // Debug builds only: the integration's row kinds, never an id, to correct the matching from.
         if (found?.camera == null) Log.d(TAG, "reolink rows: ${rowKinds(entries)}")
     }
 
-    private suspend fun deviceClasses(entries: List<RegistryEntry>): Map<String, String> {
-        val visitor = firstVisitor(entries) ?: return emptyMap()
+    private suspend fun deviceClasses(visitors: List<RegistryEntry>): Map<String, String> {
+        val visitor = visitors.firstOrNull()?.entityId ?: return emptyMap()
         val states = ha.states()
         if (states.none { it.entityId == visitor }) throw StatesNotThereYet()
         return states.mapNotNull { state -> state.texts["device_class"]?.let { state.entityId to it } }.toMap()
@@ -152,12 +152,8 @@ internal class ReolinkListener @Inject constructor(
 
     private fun happened(event: ReolinkEvent, bell: ReolinkDoorbell) {
         val now = clock.nowMillis()
-        val (key, kind) = when (event) {
-            ReolinkEvent.RING -> "reolink.ring" to DoorKind.RING
-            ReolinkEvent.MOTION -> "reolink.motion" to DoorKind.MOTION
-        }
         sink.heard(now)
-        val notice = DoorNotice(key, now, kind, device = "", whenMillis = now)
+        val notice = event.notice(now)
         sink.post(notice)
         bell.camera?.let { camera -> scope.launch { fetchPicture(camera, notice) } }
     }

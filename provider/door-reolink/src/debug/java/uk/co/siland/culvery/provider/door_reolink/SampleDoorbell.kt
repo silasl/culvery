@@ -14,8 +14,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.siland.culvery.capability.door.BitmapSnapshot
 import uk.co.siland.culvery.capability.door.DoorEventSink
-import uk.co.siland.culvery.capability.door.DoorKind
-import uk.co.siland.culvery.capability.door.DoorNotice
 import uk.co.siland.culvery.core.plugin.WallClock
 
 /** Debug builds (26 §8): with no Home Assistant link both connect steps read done, and [SampleDoorbellReceiver] raises events. */
@@ -44,14 +42,14 @@ class SampleDoorbellReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != SampleDoorbell.ACTION) return
-        val (key, kind) = when (intent.getStringExtra(SampleDoorbell.EXTRA_KIND)) {
-            SampleDoorbell.RING -> "reolink.ring" to DoorKind.RING
-            SampleDoorbell.MOTION -> "reolink.motion" to DoorKind.MOTION
+        val event = when (intent.getStringExtra(SampleDoorbell.EXTRA_KIND)) {
+            SampleDoorbell.RING -> ReolinkEvent.RING
+            SampleDoorbell.MOTION -> ReolinkEvent.MOTION
             else -> return
         }
         val deps = EntryPointAccessors.fromApplication(context.applicationContext, Dependencies::class.java)
         val now = deps.doorbellClock().nowMillis()
-        val notice = DoorNotice(key, now, kind, device = "", whenMillis = now)
+        val notice = event.notice(now)
         deps.doorbellSink().heard(now)
         deps.doorbellSink().post(notice)
         val pending = goAsync()

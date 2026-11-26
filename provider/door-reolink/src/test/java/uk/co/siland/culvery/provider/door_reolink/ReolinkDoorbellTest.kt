@@ -46,14 +46,14 @@ class ReolinkDoorbellTest {
     @Test
     fun noReolinkIsNoDoorbell() {
         assertThat(findDoorbell(household.filter { it.platform != "reolink" }, classes)).isNull()
-        assertThat(doorbellCount(household.filter { it.platform != "reolink" })).isEqualTo(0)
+        assertThat(visitors(household.filter { it.platform != "reolink" })).hasSize(0)
     }
 
     @Test
     fun aReolinkCameraWithNoVisitorIsNoDoorbell() {
         val entries = listOf(entry(fluent, "snapshots_sub"), entry(motion))
         assertThat(findDoorbell(entries, classes)).isNull()
-        assertThat(doorbellCount(entries)).isEqualTo(0)
+        assertThat(visitors(entries)).hasSize(0)
     }
 
     @Test
@@ -64,7 +64,7 @@ class ReolinkDoorbellTest {
             entry(back, "visitor", device = "back"),
             entry("camera.back_door_snapshots_sub", "snapshots_sub", device = "back"),
         )
-        assertThat(doorbellCount(entries)).isEqualTo(2)
+        assertThat(visitors(entries)).hasSize(2)
         assertThat(findDoorbell(entries, emptyMap())!!.visitor).isEqualTo(back)
         assertThat(findDoorbell(entries.reversed(), emptyMap())!!.visitor).isEqualTo(back)
         assertThat(findDoorbell(entries, emptyMap())!!.camera).isEqualTo("camera.back_door_snapshots_sub")

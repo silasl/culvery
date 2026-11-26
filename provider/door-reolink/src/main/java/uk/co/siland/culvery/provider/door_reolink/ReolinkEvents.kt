@@ -1,8 +1,19 @@
 package uk.co.siland.culvery.provider.door_reolink
 
+import uk.co.siland.culvery.capability.door.DoorKind
+import uk.co.siland.culvery.capability.door.DoorNotice
 import uk.co.siland.culvery.core.homeassistant.Heard
 
 internal enum class ReolinkEvent { RING, MOTION }
+
+/** The Door tab's notice for this event at [now]. */
+internal fun ReolinkEvent.notice(now: Long): DoorNotice {
+    val (key, kind) = when (this) {
+        ReolinkEvent.RING -> "reolink.ring" to DoorKind.RING
+        ReolinkEvent.MOTION -> "reolink.motion" to DoorKind.MOTION
+    }
+    return DoorNotice(key, now, kind, device = "", whenMillis = now)
+}
 
 /**
  * Turns consecutive socket messages into events (26 §5.3). An entity that was `on` in the last message seen records
