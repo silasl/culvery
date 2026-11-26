@@ -80,7 +80,7 @@ DM Sans is a variable font: `Font(resId, weight)` alone leaves its `wght` axis a
 
 Rules, enforced when Gradle configures the project (`build-logic/convention/src/main/kotlin/ModuleBoundaries.kt`):
 - `:core:*` depends only on `:core:*`.
-- `:capability:X…` depends only on `:core:*` and its own family (`:capability:calendar-testkit` → `:capability:calendar`). Never on a provider, not even in tests.
+- `:capability:X…` depends only on `:core:*` except `:core:homeassistant` (only providers talk to Home Assistant) and its own family (`:capability:calendar-testkit` → `:capability:calendar`). Never on a provider, not even in tests.
 - `:provider:X-…` depends only on `:core:*` and `:capability:X`, plus `:capability:X-testkit` in test configurations.
 - `:app` may depend on anything.
 

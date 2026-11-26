@@ -129,4 +129,19 @@ class ReolinkEventsTest {
         assertThat(message(null)).isEmpty()
         assertThat(message("on")).containsExactly(ReolinkEvent.RING)
     }
+
+    @Test
+    fun aDifferentDoorbellStartsFromNothingOn() {
+        message("on")
+        val other = bell.copy(camera = null)
+        val states = mapOf(other.visitor to entityState(other.visitor, "on"))
+        assertThat(events.heard(other, Heard(states, opened = false))).containsExactly(ReolinkEvent.RING)
+    }
+
+    @Test
+    fun resetForgetsWhatWasOn() {
+        message("on")
+        events.reset()
+        assertThat(message("on")).containsExactly(ReolinkEvent.RING)
+    }
 }

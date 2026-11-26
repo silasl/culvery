@@ -66,7 +66,7 @@ dependencies {
     implementation(project(":capability:weather"))
     // Wired by Hilt alone, as the weather (5 §3).
     implementation(project(":capability:door"))
-    implementation(project(":provider:door-ring"))
+    implementation(project(":provider:door-reolink"))
     // Wired by Hilt alone, as the door (6 §3).
     implementation(project(":capability:music"))
     implementation(project(":provider:music-sonos"))

@@ -7,6 +7,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,9 @@ private const val TAG = "ReolinkListener"
 /** How long one picture request waits, and when the listener stops trying (26 §5.4). */
 const val PICTURE_WAIT_MS = 30_000L
 const val PICTURE_GIVE_UP_MS = 60_000L
+
+/** The picture's second try waits this long after a failed or empty first. */
+const val PICTURE_RETRY_AFTER_MS = 3_000L
 
 private val JPEG_START = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
 private val PNG_START = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
@@ -82,6 +86,7 @@ internal class ReolinkListener @Inject constructor(
     val latest: StateFlow<Map<String, EntityState?>> = _latest.asStateFlow()
 
     private val reads = Channel<Unit>(Channel.CONFLATED)
+    private val events = ReolinkEvents()
 
     /** Read the registry again now. */
     fun refresh() {
@@ -92,6 +97,7 @@ internal class ReolinkListener @Inject constructor(
         scope.launch {
             ha.link.collectLatest { link ->
                 if (link == null) {
+                    events.reset()
                     _doorbell.value = null
                     _looked.value = false
                     _latest.value = emptyMap()
@@ -126,7 +132,6 @@ internal class ReolinkListener @Inject constructor(
         }
 
     private suspend fun listen() {
-        val events = ReolinkEvents()
         ha.listen(_doorbell.map { it?.followed.orEmpty() }.distinctUntilChanged()).collect { heard ->
             _latest.value = heard.states
             if (heard.opened) refresh()
@@ -151,6 +156,7 @@ internal class ReolinkListener @Inject constructor(
     private suspend fun fetchPicture(camera: String, notice: DoorNotice) {
         var failure: Exception? = null
         for (tries in 1..2) {
+            if (tries == 2) delay(PICTURE_RETRY_AFTER_MS)
             if (clock.nowMillis() - notice.atMillis >= PICTURE_GIVE_UP_MS) break
             failure = null
             val bitmap = attempt({ ha.picture(camera, PICTURE_WAIT_MS)?.let(::decodeBounded) }) {

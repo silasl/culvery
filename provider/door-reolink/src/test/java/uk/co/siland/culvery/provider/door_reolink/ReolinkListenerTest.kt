@@ -199,6 +199,7 @@ class ReolinkListenerTest {
         listener(flaky)
         say()
         say("on")
+        after(PICTURE_RETRY_AFTER_MS)
         assertThat(pictureCalls).isEqualTo(2)
         assertThat(sink.posts).hasSize(2)
         assertThat(sink.posts[1].snapshot).isInstanceOf(BitmapSnapshot::class.java)
@@ -210,8 +211,38 @@ class ReolinkListenerTest {
         listener(late)
         say()
         say("on")
+        after(PICTURE_RETRY_AFTER_MS)
         assertThat(pictureCalls).isEqualTo(2)
         assertThat(sink.posts).hasSize(2)
+    }
+
+    @Test
+    fun theSecondTryWaitsAfterAFailure() = runTest {
+        val flaky = Scripted(api) { call -> if (call == 1) throw HomeAssistantException(HaProblem.UNREACHABLE) else picture() }
+        listener(flaky)
+        say()
+        say("on")
+        assertThat(PICTURE_RETRY_AFTER_MS).isEqualTo(3_000L)
+        after(PICTURE_RETRY_AFTER_MS - 1)
+        assertThat(pictureCalls).isEqualTo(1)
+        after(1)
+        assertThat(pictureCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun aSecondTryDueAfterAMinuteNeverStarts() = runTest {
+        val slow = Scripted(api) {
+            delay(58_000)
+            now += 58_000
+            null
+        }
+        listener(slow)
+        say()
+        say("on")
+        after(58_000)
+        now += PICTURE_RETRY_AFTER_MS
+        after(PICTURE_RETRY_AFTER_MS)
+        assertThat(pictureCalls).isEqualTo(1)
     }
 
     @Test
@@ -371,6 +402,19 @@ class ReolinkListenerTest {
         assertThat(listener.looked.value).isFalse()
         assertThat(listener.latest.value).isEmpty()
         assertThat(api.cancels).isEqualTo(1)
+    }
+
+    @Test
+    fun aPressStillOnWhenTheLinkWentIsARingWhenItComesBack() = runTest {
+        listener()
+        say()
+        say("on")
+        link.value = null
+        runCurrent()
+        link.value = TEST_LINK
+        runCurrent()
+        say("on")
+        assertThat(sink.heard).hasSize(2)
     }
 
     @Test
