@@ -45,4 +45,12 @@ class DoorWordsTest {
         assertThat(doorSubtitle(listOf(event(1, device = "")), newCount = 1)).isEqualTo("1 new ring")
         assertThat(doorSubtitle(emptyList(), newCount = 0)).isNull()
     }
+
+    /** Fails if the question still says Ring for another doorbell, or changes its count wording. */
+    @Test
+    fun clearHistoryNamesWhoKeepsTheCopies() {
+        assertThat(clearQuestion(1, "Reolink"))
+            .isEqualTo("Clear the 1 door event? Pictures saved on this tablet are deleted too. Reolink keeps its own copies.")
+        assertThat(clearQuestion(3, "Ring")).isEqualTo("Clear all 3 door events? Pictures saved on this tablet are deleted too. Ring keeps its own copies.")
+    }
 }

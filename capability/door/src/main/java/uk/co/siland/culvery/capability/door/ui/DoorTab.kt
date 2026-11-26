@@ -148,8 +148,8 @@ fun SnapshotSheet(event: DoorEvent, zone: ZoneId, onClose: () -> Unit) {
     }
 }
 
-/** Clear history's question, with [count] the stored events; [busy] from the confirm until the clear has finished or been refused. */
-class ClearAsk(val count: Int, val busy: Boolean, val onKeep: () -> Unit, val onConfirm: () -> Unit)
+/** Clear history's question, with [count] the stored events and [service] the doorbell whose own copies stay; [busy] from the confirm until the clear has finished or been refused. */
+class ClearAsk(val count: Int, val service: String, val busy: Boolean, val onKeep: () -> Unit, val onConfirm: () -> Unit)
 
 @Composable
 private fun ClearCard(ask: ClearAsk) {
@@ -158,7 +158,7 @@ private fun ClearCard(ask: ClearAsk) {
         keep = KEEP, keepTag = "door_clear_confirm_keep",
         confirm = CLEAR_HISTORY, confirmTag = "door_clear_confirm_yes",
         busy = ask.busy, onKeep = ask.onKeep, onConfirm = ask.onConfirm, confirmIcon = Icons.DELETE,
-    ) { Text(clearQuestion(ask.count), style = HhType.body, color = Culvery.colors.ink) }
+    ) { Text(clearQuestion(ask.count, ask.service), style = HhType.body, color = Culvery.colors.ink) }
 }
 
 /**
@@ -184,6 +184,7 @@ private suspend fun clearHistory(access: AccessControl, alerts: DoorAlerts, stor
 @Composable
 internal fun DoorTabHost(
     store: DoorStore,
+    service: String,
     today: Flow<LocalDate>,
     zone: Flow<ZoneId>,
     status: Flow<String?>,
@@ -229,7 +230,7 @@ internal fun DoorTabHost(
         newIds = newIds,
         onClear = if (stored == 0) null else ask,
         clearAsk = if (asking && stored > 0) {
-            ClearAsk(stored, clear.busy, onKeep = { asking = false }, onConfirm = {
+            ClearAsk(stored, service, clear.busy, onKeep = { asking = false }, onConfirm = {
                 clear.run {
                     try {
                         clearHistory(access, alerts, store, toaster)

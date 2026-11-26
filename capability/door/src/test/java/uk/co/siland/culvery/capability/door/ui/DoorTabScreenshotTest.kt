@@ -79,7 +79,7 @@ class DoorTabScreenshotTest {
     @Test fun withClearHistoryLight() = snap("door_tab_clear_light", false, days(), onClear = {})
 
     /** Clear history's question under the header. */
-    @Test fun clearConfirmDark() = snap("door_clear_confirm_dark", true, days(), onClear = {}, clearAsk = ClearAsk(6, busy = false, onKeep = {}, onConfirm = {}))
+    @Test fun clearConfirmDark() = snap("door_clear_confirm_dark", true, days(), onClear = {}, clearAsk = ClearAsk(6, "Ring", busy = false, onKeep = {}, onConfirm = {}))
 
     @Test fun tabEmptyDark() = snap("door_tab_empty_dark", true, emptyList())
     @Test fun tabStatusDark() = snap("door_tab_status_dark", true, emptyList(), status = "Culvery can’t see Ring’s notifications. Allow notification access in Settings › Door.")

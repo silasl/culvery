@@ -45,17 +45,40 @@ class DoorHealthTest {
 
     private val accessOff = "Culvery can’t see Ring’s notifications. Allow notification access in Settings › Door."
 
+    private suspend fun awaitSteps() = provider.steps.first { it != null }
+
     /** Fails if the status speaks before Ring is connected. */
     @Test
     fun nothingIsSaidBeforeRingIsConnected() = runTest {
         provider.installed = false
         provider.access = false
+        provider.problem = accessOff
         val health = health()
-        health.checks.first { it != null }
+        awaitSteps()
         assertThat(health.status.first()).isNull()
     }
 
-    /** 5 §5.5: both steps done connects Ring, whether or not Settings › Door is open. Fails if the connection is never saved. */
+    /** The provider's line is the status line once connected, a step come undone included. Fails if Door words or reorders it. */
+    @Test
+    fun theProvidersStatusIsTheStatusOnceConnected() = runTest {
+        settings.setConnected(true)
+        provider.access = false
+        provider.problem = accessOff
+        val health = health()
+        awaitSteps()
+        assertThat(health.status.first()).isEqualTo(accessOff)
+    }
+
+    /** Fails if the provider's status shows while Door isn't connected, which its steps being undone would otherwise say. */
+    @Test
+    fun theProvidersStatusIsNotSaidBeforeConnecting() = runTest {
+        provider.problem = "Something is wrong."
+        val health = health()
+        awaitSteps()
+        assertThat(health.status.first()).isNull()
+    }
+
+    /** 5 §5.5: every step done connects Ring, whether or not Settings › Door is open. Fails if the connection is never saved. */
     @Test
     fun bothStepsDoneConnectsRing() = runTest {
         // The health runs on a real dispatcher here: the save goes through DataStore's, which the test scheduler doesn't drive.
@@ -63,7 +86,21 @@ class DoorHealthTest {
         withContext(Dispatchers.Default) { withTimeout(5_000) { settings.current.first { it.connected } } }
     }
 
-    /** A save that failed is tried again on the next refresh, though the checks are unchanged. Fails if only a change in the checks retries it. */
+    /** Fails if a step not done connects, or if a provider that has not answered yet counts as done. */
+    @Test
+    fun aProviderWithNoStepsYetConnectsNothing() = runTest {
+        provider.answers = false
+        val health = DoorHealth(provider, settings, bound, inFront, io)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { while (provider.refreshes == 0) delay(10) }
+            health.refresh()
+            delay(200)
+        }
+        assertThat(provider.steps.value).isNull()
+        assertThat(settings.prefs.first().connected).isFalse()
+    }
+
+    /** A save that failed is tried again on the next refresh, though the steps are unchanged. Fails if only a change in the steps retries it. */
     @Test
     fun aConnectionThatFailedToSaveIsSavedOnTheNextRefresh() = runTest {
         val real = settingsDataStore(io) { File(folder.root, "flaky.preferences_pb") }
@@ -88,11 +125,12 @@ class DoorHealthTest {
     @Test
     fun turningAccessOffLeavesTheConnection() = runTest {
         settings.setConnected(true)
-        val health = health()
+        health()
+        awaitSteps()
         provider.access = false
         bound.value = false
         runCurrent()
-        health.checks.first { it?.accessAllowed == false }
+        provider.steps.first { it?.get(1)?.done == false }
         assertThat(settings.prefs.first().connected).isTrue()
     }
 
@@ -101,45 +139,38 @@ class DoorHealthTest {
     fun accessTurnedOffWhileInFrontShowsAtOnceAndClearsWhenBack() = runTest {
         settings.setConnected(true)
         val health = health()
-        health.checks.first { it?.accessAllowed == true }
+        provider.steps.first { it?.get(1)?.done == true }
         assertThat(health.status.first()).isNull()
         provider.access = false
+        provider.problem = accessOff
         bound.value = false
         runCurrent()
-        health.checks.first { it?.accessAllowed == false }
+        provider.steps.first { it?.get(1)?.done == false }
         assertThat(health.status.first()).isEqualTo(accessOff)
         assertThat(inFront.value).isTrue()
         provider.access = true
+        provider.problem = null
         bound.value = true
         runCurrent()
-        health.checks.first { it?.accessAllowed == true }
+        provider.steps.first { it?.get(1)?.done == true }
         assertThat(health.status.first()).isNull()
     }
 
-    /** Fails if coming back to the front doesn't check again. */
+    /** Fails if coming back to the front doesn't ask the provider again. */
     @Test
     fun theRingAppRemovedShowsWhenCulveryComesBack() = runTest {
         settings.setConnected(true)
         inFront.value = false
         val health = health()
-        health.checks.first { it != null }
+        awaitSteps()
+        val asked = provider.refreshes
         provider.installed = false
+        provider.problem = "The Ring app isn’t on this tablet."
         inFront.value = true
         runCurrent()
-        health.checks.first { it?.appInstalled == false }
-        assertThat(health.status.first())
-            .isEqualTo("The Ring app isn’t on this tablet. Install it and sign in, then check Settings › Door.")
-    }
-
-    /** Fails if the app-missing line outranks the access line. */
-    @Test
-    fun accessOffIsSaidBeforeTheAppMissing() = runTest {
-        settings.setConnected(true)
-        provider.installed = false
-        provider.access = false
-        val health = health()
-        health.checks.first { it != null }
-        assertThat(health.status.first()).isEqualTo(accessOff)
+        provider.steps.first { it?.get(0)?.done == false }
+        assertThat(provider.refreshes).isGreaterThan(asked)
+        assertThat(health.status.first()).isEqualTo("The Ring app isn’t on this tablet.")
     }
 
     /** 5 §6: three unrecognised alerts in a row; a recognised one ends it. Fails if the limit isn't three or a recognised alert doesn't reset it. */
@@ -147,12 +178,23 @@ class DoorHealthTest {
     fun threeUnrecognisedAlertsSayRingsShowAsNoticeFromRing() = runTest {
         settings.setConnected(true)
         val health = health()
-        health.checks.first { it != null }
+        awaitSteps()
         repeat(2) { settings.countAlert(recognised = false) }
         assertThat(health.status.first()).isNull()
         settings.countAlert(recognised = false)
         assertThat(health.status.first()).isEqualTo("Culvery can’t fully read Ring’s notifications, so rings show as ‘Notice from Ring’.")
         settings.countAlert(recognised = true)
+        assertThat(health.status.first()).isNull()
+    }
+
+    /** Fails if a provider that doesn't read notifications is told its notices can't be read. */
+    @Test
+    fun theUnrecognisedRuleIsOnlyForAProviderThatReadsNotifications() = runTest {
+        val quiet = FakeDoorProvider(readsNotifications = false)
+        val health = DoorHealth(quiet, settings, bound, inFront, backgroundScope)
+        settings.setConnected(true)
+        quiet.steps.first { it != null }
+        repeat(3) { settings.countAlert(recognised = false) }
         assertThat(health.status.first()).isNull()
     }
 }

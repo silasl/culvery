@@ -98,36 +98,26 @@ internal const val HISTORY_CLEARED = "Door history cleared"
 internal const val CLEAR_FAILED = "Couldn’t clear the door history. Try again."
 
 /** The question under Clear history: stored events, not just the shown days, and the pictures go too (15a §3.3). */
-fun clearQuestion(n: Int) =
-    "Clear ${if (n == 1) "the 1 door event" else "all $n door events"}? Pictures saved on this tablet are deleted too. Ring keeps its own copies."
+fun clearQuestion(n: Int, service: String) =
+    "Clear ${if (n == 1) "the 1 door event" else "all $n door events"}? Pictures saved on this tablet are deleted too. $service keeps its own copies."
 
 internal fun keepLabel(keep: KeepDays) = "${keep.days} days"
 
 /** The question under a shorter keep: its events go at once, so it asks (15a §3.2). */
 fun shortenQuestion(keep: KeepDays) = "Delete door events older than ${keep.days} days?"
 
-internal const val ACCESS_STEP = "Allow notification access"
-internal const val ACCESS_STEP_LINE = "Opens Android’s notification access, where you allow Culvery."
-internal const val OPEN_NOTIFICATION_ACCESS = "open notification access"
 internal const val DONE = "done"
 internal const val NOT_DONE_YET = "not done yet"
-internal const val CAPTURE_LINE = "Writes each notification’s details to the tablet’s log for 30 minutes, so Culvery can learn to read them."
-internal const val NOTIFICATION_ACCESS_MISSING =
-    "Culvery can’t open notification access. Choose Settings › App settings › Tablet lock › Use other apps, then allow Culvery in the tablet’s Settings › Notifications."
 
 private val DAY_LABEL: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
 private val DAY_AND_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE HH:mm", Locale.ENGLISH)
 
-/** 5 §6's three messages. */
-internal fun accessOff(service: String) = "Culvery can’t see $service’s notifications. Allow notification access in Settings › Door."
-internal fun appMissing(service: String) = "The $service app isn’t on this tablet. Install it and sign in, then check Settings › Door."
+/** 5 §6's third message; the other two are the provider's own. */
 internal fun cantFullyRead(service: String) = "Culvery can’t fully read $service’s notifications, so rings show as ‘$NOTICE_FROM_RING’."
 
 /** "Last heard from Ring: Tuesday 14:02" (5 §5.4), or that it hasn't been yet. */
 internal fun lastHeard(service: String, atMillis: Long?, zone: ZoneId): String =
     atMillis?.let { "Last heard from $service: ${Instant.ofEpochMilli(it).atZone(zone).format(DAY_AND_TIME)}" } ?: "Culvery hasn’t heard from $service yet."
 
-internal fun appStep(service: String) = "$service app installed and signed in"
-internal fun checkNotifications(service: String) = "Check $service’s notifications"
 internal fun quietHoursLine(from: LocalTime, until: LocalTime) = "No chime from ${clockText(from)} until ${clockText(until)}."

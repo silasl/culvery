@@ -21,9 +21,6 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import uk.co.siland.culvery.capability.door.ACCESS_STEP
-import uk.co.siland.culvery.capability.door.ACCESS_STEP_LINE
-import uk.co.siland.culvery.capability.door.CAPTURE_LINE
 import uk.co.siland.culvery.capability.door.CAPTURE_MS
 import uk.co.siland.culvery.capability.door.CHIME
 import uk.co.siland.culvery.capability.door.CHIME_VOLUME
@@ -37,18 +34,15 @@ import uk.co.siland.culvery.capability.door.DoorPermissions
 import uk.co.siland.culvery.capability.door.DoorProvider
 import uk.co.siland.culvery.capability.door.DOORBELL_SOUND
 import uk.co.siland.culvery.capability.door.DoorSettings
+import uk.co.siland.culvery.capability.door.DoorStep
 import uk.co.siland.culvery.capability.door.FOLLOW_THEME_ID
 import uk.co.siland.culvery.capability.door.FOLLOW_THE_THEME
 import uk.co.siland.culvery.capability.door.FOLLOW_THE_THEME_LINE
 import uk.co.siland.culvery.capability.door.KEEP_HISTORY_FOR
 import uk.co.siland.culvery.capability.door.KeepDays
-import uk.co.siland.culvery.capability.door.NOTIFICATION_ACCESS_MISSING
 import uk.co.siland.culvery.capability.door.NOT_DONE_YET
-import uk.co.siland.culvery.capability.door.OPEN_NOTIFICATION_ACCESS
 import uk.co.siland.culvery.capability.door.PLAY_CHIME
 import uk.co.siland.culvery.capability.door.QUIET_HOURS
-import uk.co.siland.culvery.capability.door.appStep
-import uk.co.siland.culvery.capability.door.checkNotifications
 import uk.co.siland.culvery.capability.door.doorbellSound
 import uk.co.siland.culvery.capability.door.keepLabel
 import uk.co.siland.culvery.capability.door.lastHeard
@@ -108,9 +102,11 @@ class DoorPage internal constructor(private val content: @Composable () -> Unit)
     override fun Content() = content()
 }
 
+/** The switch that writes each notification's details to the log, with its [on] state. */
+data class DoorCheck(val title: String, val line: String, val on: Boolean)
+
 data class DoorSettingsUi(
     val service: String,
-    val hint: String?,
     val volume: Float,
     /** [FOLLOW_THEME_ID] or a sound's id. */
     val doorbell: String,
@@ -121,9 +117,12 @@ data class DoorSettingsUi(
     val quietUntil: LocalTime,
     val status: String?,
     val lastHeard: String,
-    val appInstalled: Boolean,
-    val accessAllowed: Boolean,
-    val capturing: Boolean,
+    /** The provider's connect steps, in page order; empty until it has checked. */
+    val steps: List<DoorStep>,
+    /** A muted line under the steps, or null. */
+    val note: String?,
+    /** The notification check's switch, or null for a provider that doesn't read notifications. */
+    val check: DoorCheck?,
     val keep: KeepDays,
     /** The shorter keep waiting on its question, or null when none is. */
     val shortenTo: KeepDays? = null,
@@ -141,7 +140,7 @@ class DoorSettingsActions(
     val onPreview: (Sound) -> Unit,
     val onPlayChime: () -> Unit,
     val onQuietHours: (on: Boolean, from: LocalTime, until: LocalTime) -> Unit,
-    val onAllowAccess: () -> Unit,
+    val onStep: (DoorStep) -> Unit,
     val onCapture: (Boolean) -> Unit,
     val onKeep: (KeepDays) -> Unit,
     val onKeepAsIs: () -> Unit,
@@ -197,19 +196,22 @@ fun DoorSettingsScreen(ui: DoorSettingsUi, actions: DoorSettingsActions) {
         HhSectionLabel(ui.service)
         ui.status?.let { DoorStatusLine(it) }
         Text(ui.lastHeard, style = HhType.body, color = c.mute, modifier = Modifier.testTag("door_last_heard"))
-        StepRow(appStep(ui.service), ui.hint, done = ui.appInstalled, tag = "door_step_app")
-        StepRow(ACCESS_STEP, ACCESS_STEP_LINE, done = ui.accessAllowed, tag = "door_step_access", onClick = actions.onAllowAccess)
-        HhSwitchRow(checkNotifications(ui.service), CAPTURE_LINE, ui.capturing, "door_capture", actions.onCapture)
+        ui.steps.forEachIndexed { i, step ->
+            StepRow(step, tag = "door_step_$i", onClick = if (step.opens.isEmpty()) null else ({ actions.onStep(step) }))
+        }
+        ui.note?.let { Text(it, style = HhType.body, color = c.mute, modifier = Modifier.testTag("door_note")) }
+        ui.check?.let { HhSwitchRow(it.title, it.line, it.on, "door_capture", actions.onCapture) }
     }
 }
 
 /** A connect step (5 §5.5), ticked when done. */
 @Composable
-private fun StepRow(title: String, line: String?, done: Boolean, tag: String, onClick: (() -> Unit)? = null) {
+private fun StepRow(step: DoorStep, tag: String, onClick: (() -> Unit)?) {
     val c = Culvery.colors
+    val done = step.done
     HhListRow(
-        title = title,
-        subtitle = line,
+        title = step.title,
+        subtitle = step.line,
         modifier = Modifier.testTag(tag).semantics { stateDescription = if (done) DONE else NOT_DONE_YET },
         leading = {
             HhIcon(
@@ -220,7 +222,7 @@ private fun StepRow(title: String, line: String?, done: Boolean, tag: String, on
             )
         },
         onClick = onClick,
-        clickLabel = onClick?.let { OPEN_NOTIFICATION_ACCESS },
+        clickLabel = onClick?.let { step.opensLabel },
     )
 }
 
@@ -243,7 +245,8 @@ internal fun DoorSettingsHost(
     val folderRead by library.firstReadDone.collectAsStateWithLifecycle()
     val previewing by chime.previewing.collectAsStateWithLifecycle()
     val birthday by showing.birthdayShowing.collectAsStateWithLifecycle()
-    val checks by health.checks.collectAsStateWithLifecycle()
+    val steps by provider.steps.collectAsStateWithLifecycle()
+    val note by provider.settingsNote.collectAsStateWithLifecycle(null)
     val status by health.status.collectAsStateWithLifecycle(null)
     val householdZone by zone.collectAsStateWithLifecycle(null)
     val now = rememberNowMillis(clock)
@@ -262,7 +265,6 @@ internal fun DoorSettingsHost(
     DoorSettingsScreen(
         DoorSettingsUi(
             service = service,
-            hint = provider.descriptor.connectHint,
             volume = p.volume,
             doorbell = p.doorbell,
             sounds = choices,
@@ -273,9 +275,9 @@ internal fun DoorSettingsHost(
             quietUntil = p.quietUntil,
             status = status,
             lastHeard = lastHeard(service, p.lastHeardMillis, z),
-            appInstalled = checks?.appInstalled == true,
-            accessAllowed = checks?.accessAllowed == true,
-            capturing = p.capturingAt(now),
+            steps = steps.orEmpty(),
+            note = note,
+            check = DoorCheck(provider.checkTitle, provider.checkLine, p.capturingAt(now)).takeIf { provider.readsNotifications },
             keep = p.keep,
             shortenTo = shortenTo,
             busy = shorten.busy,
@@ -297,7 +299,7 @@ internal fun DoorSettingsHost(
                 }
             },
             onQuietHours = { on, from, until -> change { settings.setQuietHours(on, from, until) } },
-            onAllowAccess = { navigator.openSystemScreen(provider.accessScreens(), NOTIFICATION_ACCESS_MISSING) },
+            onStep = { step -> navigator.openSystemScreen(step.opens, step.cantOpen.orEmpty()) },
             onCapture = { on -> change { settings.setCapture(if (on) clock.nowMillis() + CAPTURE_MS else 0L) } },
             onKeep = { choice ->
                 if (choice.days < p.keep.days) {

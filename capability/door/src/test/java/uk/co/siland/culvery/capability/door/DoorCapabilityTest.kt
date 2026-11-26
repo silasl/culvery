@@ -9,7 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -26,12 +28,38 @@ import uk.co.siland.culvery.core.plugin.ProviderDescriptor
 import uk.co.siland.culvery.core.plugin.RailBadge
 import uk.co.siland.culvery.core.plugin.WallClock
 
-/** A provider whose answers a test sets. */
-internal class FakeDoorProvider(var installed: Boolean = true, var access: Boolean = true) : DoorProvider {
+/** A provider whose answers a test sets; [refresh] publishes them as steps and as [problem], or nothing while [answers] is false. */
+internal class FakeDoorProvider(
+    var installed: Boolean = true,
+    var access: Boolean = true,
+    override val readsNotifications: Boolean = true,
+    var answers: Boolean = true,
+) : DoorProvider {
     override val descriptor = ProviderDescriptor("door.ring", "Ring", "doorbell", setOf(Feature.READ), connectHint = "Sign in as a Ring Shared User.")
-    override fun appInstalled() = installed
-    override fun accessAllowed() = access
-    override fun accessScreens() = listOf(Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS"), Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+    var problem: String? = null
+    var refreshes = 0
+        private set
+    private val _steps = MutableStateFlow<List<DoorStep>?>(null)
+    private val _status = MutableStateFlow<String?>(null)
+    override val steps: StateFlow<List<DoorStep>?> = _steps
+    override val status: Flow<String?> = _status
+    override val settingsNote: Flow<String?> = flowOf(null)
+    override val checkTitle = "Check Ring’s notifications"
+    override val checkLine = "Writes each notification’s details to the log."
+
+    override fun refresh() {
+        refreshes++
+        if (!answers) return
+        _steps.value = listOf(
+            DoorStep("Ring app installed and signed in", "Sign in as a Ring Shared User.", installed),
+            DoorStep(
+                "Allow notification access", "Opens Android’s notification access.", access,
+                opens = listOf(Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS"), Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")),
+                opensLabel = "open notification access", cantOpen = "Culvery can’t open notification access.",
+            ),
+        )
+        _status.value = problem
+    }
 }
 
 @RunWith(AndroidJUnit4::class)

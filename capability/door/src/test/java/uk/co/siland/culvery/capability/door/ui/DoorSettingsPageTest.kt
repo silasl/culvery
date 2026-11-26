@@ -1,5 +1,6 @@
 package uk.co.siland.culvery.capability.door.ui
 
+import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -7,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -45,12 +48,12 @@ import org.junit.runner.RunWith
 import uk.co.siland.culvery.capability.door.CAPTURE_MS
 import uk.co.siland.culvery.capability.door.DoorHealth
 import uk.co.siland.culvery.capability.door.DoorPrefs
+import uk.co.siland.culvery.capability.door.DoorStep
 import uk.co.siland.culvery.capability.door.FOLLOW_THEME_ID
 import uk.co.siland.culvery.capability.door.FakeChime
 import uk.co.siland.culvery.capability.door.FakeDoorProvider
 import uk.co.siland.culvery.capability.door.FakeShowing
 import uk.co.siland.culvery.capability.door.KeepDays
-import uk.co.siland.culvery.capability.door.NOTIFICATION_ACCESS_MISSING
 import uk.co.siland.culvery.capability.door.NOW
 import uk.co.siland.culvery.capability.door.RecordingToaster
 import uk.co.siland.culvery.capability.door.TestAccess
@@ -123,12 +126,12 @@ class DoorSettingsPageTest {
         compose.onNodeWithTag("door_capture").assertExists()
     }
 
-    /** Fails if the app step isn't ticked when Ring is installed, or the access step is ticked while access is off. */
+    /** Fails if the first step isn't ticked when Ring is installed, or the second is ticked while access is off. */
     @Test
     fun theStepsTickAsTheyAreDone() {
         showHost()
-        compose.waitFor { shows("door_step_app_done") }
-        compose.onNodeWithTag("door_step_access_done", useUnmergedTree = true).assertDoesNotExist()
+        compose.waitFor { shows("door_step_0_done") }
+        compose.onNodeWithTag("door_step_1_done", useUnmergedTree = true).assertDoesNotExist()
         compose.assertAccessible()
     }
 
@@ -136,9 +139,10 @@ class DoorSettingsPageTest {
     @Test
     fun allowNotificationAccessAsksForAndroidsScreen() {
         showHost()
-        compose.onNodeWithTag("door_step_access").performScrollTo().performClick()
+        compose.waitFor { shows("door_step_1") }
+        compose.onNodeWithTag("door_step_1").performScrollTo().performClick()
         assertThat(navigator.systemScreens).containsExactly(
-            listOf("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS", "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") to NOTIFICATION_ACCESS_MISSING,
+            listOf("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS", "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS") to "Culvery can’t open notification access.",
         )
     }
 
@@ -353,6 +357,49 @@ class DoorSettingsPageTest {
 
     private var stored by mutableFloatStateOf(1.0f)
 
+    private fun doorUi(volume: Float = 1.0f, steps: List<DoorStep> = emptyList(), note: String? = null, check: DoorCheck? = null) = DoorSettingsUi(
+        service = "Reolink", volume = volume, doorbell = FOLLOW_THEME_ID, sounds = emptyList(), quietOn = false,
+        quietFrom = LocalTime.of(21, 0), quietUntil = LocalTime.of(7, 0), status = null, lastHeard = "",
+        steps = steps, note = note, check = check, keep = KeepDays.TWO,
+    )
+
+    private fun showPage(ui: DoorSettingsUi, onStep: (DoorStep) -> Unit = {}) {
+        compose.setContent {
+            CulveryTheme(dark = true) {
+                InSettingsPane { DoorSettingsScreen(ui, DoorSettingsActions({}, {}, {}, {}, { _, _, _ -> }, onStep, {}, {}, {}, {})) }
+            }
+        }
+    }
+
+    private val plain = DoorStep("Home Assistant linked", "Link it in Settings › Home Assistant.", done = true)
+    private val tappable = DoorStep("Allow access", null, done = false, opens = listOf(Intent("a.b")), opensLabel = "open access", cantOpen = "Can’t open it.")
+
+    /** Fails if a step with nothing to open can be tapped, or one with screens to open doesn't hand itself to the page's action. */
+    @Test
+    fun onlyAStepThatOpensSomethingIsTappable() {
+        val tapped = mutableListOf<DoorStep>()
+        showPage(doorUi(steps = listOf(plain, tappable)), onStep = { tapped += it })
+        compose.onNodeWithTag("door_step_0").assertHasNoClickAction()
+        compose.onNodeWithTag("door_step_1").performScrollTo().assertHasClickAction().performClick()
+        assertThat(tapped).containsExactly(tappable)
+        compose.assertClickablesHaveRoleAndLabel()
+    }
+
+    /** Fails if the notification switch shows for a provider that reads none, or its note is missing. */
+    @Test
+    fun theSwitchShowsOnlyWithACheckAndTheNoteShows() {
+        showPage(doorUi(steps = listOf(plain), note = "Rings show without a picture."))
+        compose.onNodeWithTag("door_note").assertTextEquals("Rings show without a picture.")
+        compose.onNodeWithTag("door_capture").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCheckShowsItsSwitchAndNoNoteLine() {
+        showPage(doorUi(steps = listOf(plain), check = DoorCheck("Check Ring’s notifications", "Writes details to the log.", on = false)))
+        compose.onNodeWithTag("door_capture").assertExists().assertIsOff()
+        compose.onNodeWithTag("door_note").assertDoesNotExist()
+    }
+
     private fun showScreen(volume: Float, onVolume: (Float) -> Unit) {
         stored = volume
         compose.mainClock.autoAdvance = false
@@ -360,7 +407,7 @@ class DoorSettingsPageTest {
             CulveryTheme(dark = true) {
                 InSettingsPane {
                     DoorSettingsScreen(
-                        DoorSettingsUi("Ring", null, stored, FOLLOW_THEME_ID, emptyList(), false, LocalTime.of(21, 0), LocalTime.of(7, 0), null, "", true, true, false, KeepDays.TWO),
+                        doorUi(volume = stored),
                         DoorSettingsActions(onVolume, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}),
                     )
                 }

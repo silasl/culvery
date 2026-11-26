@@ -3,6 +3,8 @@ package uk.co.siland.culvery.capability.door
 import android.content.Intent
 import android.graphics.Bitmap
 import java.io.File
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import uk.co.siland.culvery.core.plugin.ProviderDescriptor
 
 enum class DoorKind { RING, MOTION }
@@ -69,15 +71,38 @@ interface DoorEventSink {
     val capturing: Boolean
 }
 
-/** A doorbell's app on the tablet, as the capability asks about it (5 §3.2, §5.5, §6). */
+/** One connect step in Settings › Door. */
+data class DoorStep(
+    val title: String,
+    val line: String?,
+    val done: Boolean,
+    /** Android screens a tap opens, best first; empty for a step that isn't tappable. */
+    val opens: List<Intent> = emptyList(),
+    /** The tap's spoken label, and the toast when none of [opens] can be shown. */
+    val opensLabel: String? = null,
+    val cantOpen: String? = null,
+)
+
+/** A doorbell as the capability asks about it (5 §3.2, §5.5, §6). */
 interface DoorProvider {
     val descriptor: ProviderDescriptor
 
-    fun appInstalled(): Boolean
+    /** The connect steps as last checked; null until the first check. Door connects once every one is done. */
+    val steps: StateFlow<List<DoorStep>?>
 
-    /** Android lets Culvery read notifications. */
-    fun accessAllowed(): Boolean
+    /** What is wrong, a step come undone included, most pressing first; null when nothing is. Shown once connected. */
+    val status: Flow<String?>
 
-    /** Android's notification-access screens, best first: Culvery's own toggle, then the list. */
-    fun accessScreens(): List<Intent>
+    /** A line for Settings › Door alone; null when there is none. */
+    val settingsNote: Flow<String?>
+
+    /** Read from an app's notifications: Settings offers the notification check, and the unrecognised-run rule applies. */
+    val readsNotifications: Boolean
+
+    /** The notification check's title and line; used only when [readsNotifications]. */
+    val checkTitle: String
+    val checkLine: String
+
+    /** Check the steps again, off the main thread. */
+    fun refresh()
 }

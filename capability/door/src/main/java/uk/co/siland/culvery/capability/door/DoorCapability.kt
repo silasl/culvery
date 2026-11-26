@@ -73,8 +73,11 @@ class DoorCapability @Inject constructor(
     override fun cards(): Flow<List<HomeCard>> = flowOf(emptyList())
 
     @Composable
-    override fun TabContent() = DoorTabHost(
-        store, clock.today, zone.zone, status = health.status, keep = settings.keep,
-        access = access, toaster = toaster, alerts = alerts, appScope = appScope,
-    )
+    override fun TabContent() {
+        val service = provider?.descriptor?.displayName ?: return
+        DoorTabHost(
+            store, service, clock.today, zone.zone, status = health.status, keep = settings.keep,
+            access = access, toaster = toaster, alerts = alerts, appScope = appScope,
+        )
+    }
 }

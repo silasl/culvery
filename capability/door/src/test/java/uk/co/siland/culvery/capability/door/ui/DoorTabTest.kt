@@ -149,7 +149,7 @@ class DoorTabTest {
     private fun host(today: Flow<LocalDate>, overlay: DrawingOverlay = DrawingOverlay()) {
         CompositionLocalProvider(LocalOverlayHost provides overlay) {
             Box {
-                DoorTabHost(store, today, flowOf(london), flowOf(null), flowOf(KeepDays.TWO), access, toaster, alerts, appScope)
+                DoorTabHost(store, "Ring", today, flowOf(london), flowOf(null), flowOf(KeepDays.TWO), access, toaster, alerts, appScope)
                 overlay.content?.invoke()
             }
         }
@@ -439,7 +439,7 @@ class DoorTabTest {
         threeEventsTwoWithPictures()
         access.session.value = signedIn(Role.ADMIN)
         openConfirm()
-        compose.onNodeWithText(clearQuestion(3)).assertIsDisplayed()
+        compose.onNodeWithText(clearQuestion(3, "Ring")).assertIsDisplayed()
         assertThat(access.asked).isEmpty()
         compose.onNodeWithTag("door_clear_confirm_yes").performClick()
         compose.waitFor { toaster.messages.isNotEmpty() }
