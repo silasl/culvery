@@ -39,6 +39,7 @@ class ReolinkProviderTest {
 
     private val api = FakeHomeAssistantApi().apply {
         registry = withCamera
+        states[visitor] = entityState(visitor, "off")
         states[battery] = entityState(battery, "80", mapOf("device_class" to "battery"))
     }
     private val link = MutableStateFlow<HomeAssistantLink?>(TEST_LINK)
@@ -85,6 +86,17 @@ class ReolinkProviderTest {
     @Test
     fun bothDoneWhenFound() = runTest {
         assertThat(provider().steps.value!!.map { it.done }).containsExactly(true, true).inOrder()
+    }
+
+    @Test
+    fun aDoneStepShowsItsTitleAlone() = runTest {
+        assertThat(provider().steps.value!!.map { it.line }).containsExactly(null, null).inOrder()
+    }
+
+    @Test
+    fun onlyTheUndoneStepShowsItsLine() = runTest {
+        api.registry = emptyList()
+        assertThat(provider().steps.value!!.map { it.line }).containsExactly(null, FOUND_STEP_LINE).inOrder()
     }
 
     @Test

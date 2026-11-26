@@ -133,9 +133,17 @@ class ReolinkEventsTest {
     @Test
     fun aDifferentDoorbellStartsFromNothingOn() {
         message("on")
-        val other = bell.copy(camera = null)
+        val other = bell.copy(visitor = "binary_sensor.other_visitor")
         val states = mapOf(other.visitor to entityState(other.visitor, "on"))
         assertThat(events.heard(other, Heard(states, opened = false))).containsExactly(ReolinkEvent.RING)
+    }
+
+    @Test
+    fun aDoorbellThatOnlyGainsACameraKeepsItsFlags() {
+        val bare = bell.copy(camera = null, battery = null)
+        val states = mapOf(bell.visitor to entityState(bell.visitor, "on"), bell.motion!! to entityState(bell.motion!!, "on"))
+        assertThat(events.heard(bare, Heard(states, opened = false))).containsExactly(ReolinkEvent.RING, ReolinkEvent.MOTION)
+        assertThat(events.heard(bell, Heard(states, opened = false))).isEmpty()
     }
 
     @Test

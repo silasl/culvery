@@ -24,9 +24,9 @@ private const val UNRECOGNISED_LIMIT = 3
 private const val TAG = "DoorHealth"
 
 /**
- * Whether the tablet can hear the doorbell (5 §5.5, §6), asked of the provider on each return to the front and each
- * time Android binds or unbinds the listener (which it does when notification access is turned off), so the status
- * needn't wait for a resume. Every step done connects the doorbell wherever they were done; a step undone later leaves the
+ * Whether the tablet can hear the doorbell (5 §5.5, §6), asked of the provider on each return to the front and, for a
+ * notification-read doorbell, each time Android binds or unbinds its listener (which it does when notification access
+ * is turned off), so the status needn't wait for a resume. Every step done connects the doorbell wherever they were done; a step undone later leaves the
  * connection and shows the status instead.
  */
 @Singleton
@@ -56,13 +56,13 @@ class DoorHealth internal constructor(
         }
         scope.launch {
             val steps = provider?.steps ?: return@launch
-            combine(steps.filterNotNull(), settings.prefs, refreshed) { s, prefs, _ -> s.all { it.done } && !prefs.connected }
+            combine(steps.filterNotNull(), settings.prefs, refreshed) { s, prefs, _ -> s.isNotEmpty() && s.all { it.done } && !prefs.connected }
                 .filter { it }
                 .collect { connect() }
         }
     }
 
-    /** Settings › Door asks again as it opens: the household may have just installed Ring or allowed access. */
+    /** Settings › Door asks again as it opens: the household may have just set the doorbell up. */
     fun refresh() {
         provider?.refresh()
         refreshed.update { it + 1 }

@@ -6,26 +6,26 @@ internal enum class ReolinkEvent { RING, MOTION }
 
 /**
  * Turns consecutive socket messages into events (26 §5.3). An entity that was `on` in the last message seen records
- * nothing again, so a reopened socket still showing it `on` never doubles an event; what was `on` is forgotten when the
- * doorbell found changes or [reset] says the link went.
+ * nothing again, so a reopened socket still showing it `on` never doubles an event; what was `on` is forgotten when a
+ * different doorbell (another visitor entity) is found or [reset] says the link went.
  */
 internal class ReolinkEvents {
-    private var seen: ReolinkDoorbell? = null
+    private var seenVisitor: String? = null
     private var visitorWasOn = false
     private var movementWasOn = false
 
     @Synchronized
     fun reset() {
-        seen = null
+        seenVisitor = null
         visitorWasOn = false
         movementWasOn = false
     }
 
     @Synchronized
     fun heard(doorbell: ReolinkDoorbell, heard: Heard): List<ReolinkEvent> {
-        if (doorbell != seen) {
+        if (doorbell.visitor != seenVisitor) {
             reset()
-            seen = doorbell
+            seenVisitor = doorbell.visitor
         }
         fun on(id: String?) = id != null && heard.states[id]?.state == "on"
         val visitorOn = on(doorbell.visitor)

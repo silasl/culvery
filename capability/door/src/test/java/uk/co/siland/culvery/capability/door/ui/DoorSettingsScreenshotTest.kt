@@ -63,8 +63,8 @@ class DoorSettingsScreenshotTest {
     )
 
     private val reolinkSteps = listOf(
-        DoorStep("Home Assistant linked", "Link it in Settings › Home Assistant.", done = true),
-        DoorStep("Doorbell found in Home Assistant", "Add the Reolink doorbell to Home Assistant with its Reolink integration.", done = true),
+        DoorStep("Home Assistant linked", null, done = true),
+        DoorStep("Doorbell found in Home Assistant", null, done = true),
     )
 
     private val reolink = connected.copy(
@@ -116,7 +116,10 @@ class DoorSettingsScreenshotTest {
     fun reolinkUndoneDark() = snap(
         "settings_door_reolink_undone_dark", true,
         reolink.copy(
-            steps = listOf(reolinkSteps[0], reolinkSteps[1].copy(done = false)),
+            steps = listOf(
+                reolinkSteps[0],
+                DoorStep("Doorbell found in Home Assistant", "Add the Reolink doorbell to Home Assistant with its Reolink integration.", done = false),
+            ),
             status = "Culvery can’t find a Reolink doorbell in Home Assistant. Add it there, then check Settings › Door.",
             note = "Rings show without a picture. Turn on the doorbell’s ‘Snapshots fluent’ camera in Home Assistant.",
         ),

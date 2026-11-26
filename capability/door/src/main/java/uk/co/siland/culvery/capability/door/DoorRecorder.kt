@@ -48,7 +48,7 @@ class DoorRecorder internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Couldn't keep when Ring was last heard (${e::class.simpleName})")
+                Log.w(TAG, "Couldn't keep when the doorbell was last heard (${e::class.simpleName})")
             }
         }
     }

@@ -64,10 +64,10 @@ interface DoorEventSink {
 
     fun post(notice: DoorNotice)
 
-    /** Android bound (true) or unbound (false) the provider's listener. */
+    /** For a notification-read doorbell: Android bound (true) or unbound (false) the provider's listener. */
     fun listening(bound: Boolean)
 
-    /** Check Ring's notifications is on: the provider writes each notice's shape to the log (5 §5.4). */
+    /** For a notification-read doorbell: Check Ring's notifications is on, so the provider writes each notice's shape to the log (5 §5.4). */
     val capturing: Boolean
 }
 

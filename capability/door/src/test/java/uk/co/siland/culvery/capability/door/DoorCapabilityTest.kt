@@ -34,6 +34,7 @@ internal class FakeDoorProvider(
     var access: Boolean = true,
     override val readsNotifications: Boolean = true,
     var answers: Boolean = true,
+    var emptySteps: Boolean = false,
 ) : DoorProvider {
     override val descriptor = ProviderDescriptor("door.ring", "Ring", "doorbell", setOf(Feature.READ), connectHint = "Sign in as a Ring Shared User.")
     var problem: String? = null
@@ -50,7 +51,7 @@ internal class FakeDoorProvider(
     override fun refresh() {
         refreshes++
         if (!answers) return
-        _steps.value = listOf(
+        _steps.value = if (emptySteps) emptyList() else listOf(
             DoorStep("Ring app installed and signed in", "Sign in as a Ring Shared User.", installed),
             DoorStep(
                 "Allow notification access", "Opens Android’s notification access.", access,

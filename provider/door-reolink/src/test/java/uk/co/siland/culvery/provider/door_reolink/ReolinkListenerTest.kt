@@ -50,6 +50,7 @@ class ReolinkListenerTest {
 
     private val api = FakeHomeAssistantApi().apply {
         registry = withCamera
+        states[visitor] = entityState(visitor, "off")
         states[motion] = entityState(motion, "off", mapOf("device_class" to "motion"))
         states[person] = entityState(person, "off", mapOf("device_class" to "motion"))
         states[battery] = entityState(battery, "80", mapOf("device_class" to "battery"))
@@ -358,6 +359,46 @@ class ReolinkListenerTest {
         assertThat(count("registry")).isAtLeast(3)
         assertThat(listener.doorbell.value).isEqualTo(found)
         assertThat(listener.looked.value).isTrue()
+    }
+
+    @Test
+    fun aReReadBeforeTheStatesAreThereKeepsMotionAndBattery() = runTest {
+        val listener = listener()
+        val whole = listener.doorbell.value
+        assertThat(whole!!.motion).isEqualTo(motion)
+        assertThat(whole.battery).isEqualTo(battery)
+        val saved = api.states.toMap()
+        api.states.clear()
+        api.dropSocket(HaProblem.UNREACHABLE)
+        after(retryDelayMillis(0))
+        say()
+        val reads = count("registry")
+        assertThat(reads).isAtLeast(2)
+        assertThat(listener.doorbell.value).isEqualTo(whole)
+        after(retryDelayMillis(0))
+        assertThat(count("registry")).isGreaterThan(reads)
+        assertThat(listener.doorbell.value).isEqualTo(whole)
+        api.states.putAll(saved)
+        after(retryDelayMillis(1) + retryDelayMillis(2))
+        assertThat(listener.doorbell.value).isEqualTo(whole)
+    }
+
+    @Test
+    fun aFirstReadBeforeTheStatesAreThereIsRetried() = runTest {
+        val saved = api.states.toMap()
+        api.states.clear()
+        val listener = listener()
+        assertThat(listener.looked.value).isFalse()
+        assertThat(listener.doorbell.value).isNull()
+        after(retryDelayMillis(0))
+        assertThat(count("registry")).isAtLeast(2)
+        assertThat(listener.looked.value).isFalse()
+        api.states.putAll(saved)
+        after(retryDelayMillis(1))
+        assertThat(listener.looked.value).isTrue()
+        val found = listener.doorbell.value
+        assertThat(found!!.motion).isEqualTo(motion)
+        assertThat(found.battery).isEqualTo(battery)
     }
 
     @Test

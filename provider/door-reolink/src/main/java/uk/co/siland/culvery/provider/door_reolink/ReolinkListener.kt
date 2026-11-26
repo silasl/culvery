@@ -43,6 +43,9 @@ const val PICTURE_GIVE_UP_MS = 60_000L
 /** The picture's second try waits this long after a failed or empty first. */
 const val PICTURE_RETRY_AFTER_MS = 3_000L
 
+/** Thrown, with no id in it, to have the registry read retried. */
+private class StatesNotThereYet : Exception("The doorbell has no state yet")
+
 private val JPEG_START = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
 private val PNG_START = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
 
@@ -110,7 +113,11 @@ internal class ReolinkListener @Inject constructor(
         scope.launch { listen() }
     }
 
-    /** One read of the registry and the device classes, retried with backoff until it succeeds; a refused token waits for a Check. */
+    /**
+     * One read of the registry and the device classes, retried with backoff until it succeeds; a refused token waits for a
+     * Check. A doorbell whose states Home Assistant has not written yet (it is starting) fails the read, so the one
+     * already found is kept rather than replaced by one missing Motion and the battery.
+     */
     private suspend fun read() {
         val (entries, classes) = flow {
             ha.problem.first { it != HaProblem.TOKEN_REFUSED }
@@ -124,12 +131,12 @@ internal class ReolinkListener @Inject constructor(
         Log.d(TAG, "doorbells found: ${doorbellCount(entries)}")
     }
 
-    private suspend fun deviceClasses(entries: List<RegistryEntry>): Map<String, String> =
-        if (doorbellCount(entries) == 0) {
-            emptyMap()
-        } else {
-            ha.states().mapNotNull { state -> state.texts["device_class"]?.let { state.entityId to it } }.toMap()
-        }
+    private suspend fun deviceClasses(entries: List<RegistryEntry>): Map<String, String> {
+        val visitor = firstVisitor(entries) ?: return emptyMap()
+        val states = ha.states()
+        if (states.none { it.entityId == visitor }) throw StatesNotThereYet()
+        return states.mapNotNull { state -> state.texts["device_class"]?.let { state.entityId to it } }.toMap()
+    }
 
     private suspend fun listen() {
         ha.listen(_doorbell.map { it?.followed.orEmpty() }.distinctUntilChanged()).collect { heard ->

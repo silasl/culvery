@@ -102,7 +102,7 @@ class HomeAssistant(
 
     private val generation = MutableStateFlow(0)
 
-    /** What the open socket has reported since it opened; empty while none is. Guarded by [lock]. */
+    /** What the watched socket has reported since it opened; empty while none is. Guarded by [lock]. */
     private var liveIds: Set<String> = emptySet()
 
     /** Whether the listening socket has delivered a message since it last opened. Guarded by [lock]. */
@@ -110,7 +110,7 @@ class HomeAssistant(
 
     private val _liveSince = MutableStateFlow<Long?>(null)
 
-    /** When the open socket reported its first event; null while no socket is live (12 §6). */
+    /** When the watched socket reported its first event; null while it is not live (12 §6). */
     val liveSince: StateFlow<Long?> = _liveSince.asStateFlow()
 
     private val listened = MutableStateFlow<Set<String>>(emptySet())
@@ -127,7 +127,7 @@ class HomeAssistant(
     /** The link in use, or else the saved one, which is there before [start] has collected the store. */
     suspend fun savedLink(): HomeAssistantLink? = _link.value ?: saved.first()
 
-    /** `GET /api/` with [link]. When [link] is the saved one, success clears the problem and reopens the socket. */
+    /** `GET /api/` with [link]. When [link] is the saved one, success clears the problem and reopens both sockets. */
     suspend fun check(link: HomeAssistantLink) {
         api.check(link)
         synchronized(lock) {

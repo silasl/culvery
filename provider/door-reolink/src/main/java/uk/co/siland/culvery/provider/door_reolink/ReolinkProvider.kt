@@ -53,9 +53,11 @@ internal class ReolinkProvider internal constructor(
     override val steps: StateFlow<List<DoorStep>?> = combine(linked, listener.doorbell) { isLinked, doorbell ->
         isLinked?.let {
             val sampled = sampleOn && !it
+            val linkDone = it || sampled
+            val foundDone = doorbell != null || sampled
             listOf(
-                DoorStep(LINK_STEP, LINK_STEP_LINE, it || sampled),
-                DoorStep(FOUND_STEP, FOUND_STEP_LINE, doorbell != null || sampled),
+                DoorStep(LINK_STEP, LINK_STEP_LINE.takeUnless { linkDone }, linkDone),
+                DoorStep(FOUND_STEP, FOUND_STEP_LINE.takeUnless { foundDone }, foundDone),
             )
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)

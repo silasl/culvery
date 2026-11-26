@@ -53,7 +53,7 @@ class DoorCapability @Inject constructor(
 
     private val provider = providers.firstOrNull()
 
-    /** Once Ring is connected (5 §3.1, §5.5). */
+    /** Once the doorbell is connected (5 §3.1, §5.5). */
     override val hasTab: Flow<Boolean> = settings.prefs.map { provider != null && it.connected }.distinctUntilChanged()
 
     /** Counted over the days the tab shows, so the badge and the tab agree; moves on at midnight. */

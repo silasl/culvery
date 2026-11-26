@@ -22,6 +22,9 @@ internal data class ReolinkDoorbell(
 private fun visitors(entries: List<RegistryEntry>) =
     entries.filter { it.platform == PLATFORM && it.domain == "binary_sensor" && it.translationKey == "visitor" }.sortedBy { it.entityId }
 
+/** The first Reolink doorbell's visitor id, or null when there is none. */
+internal fun firstVisitor(entries: List<RegistryEntry>): String? = visitors(entries).firstOrNull()?.entityId
+
 /** The first Reolink doorbell by its visitor's id, or null; [classes] gives each entity's `device_class` (ruling 6). */
 internal fun findDoorbell(entries: List<RegistryEntry>, classes: Map<String, String>): ReolinkDoorbell? {
     val visitor = visitors(entries).firstOrNull() ?: return null

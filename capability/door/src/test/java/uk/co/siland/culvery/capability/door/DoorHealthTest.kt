@@ -100,6 +100,20 @@ class DoorHealthTest {
         assertThat(settings.prefs.first().connected).isFalse()
     }
 
+    /** Fails if an empty list of steps counts as all done. */
+    @Test
+    fun aProviderWithAnEmptyStepListConnectsNothing() = runTest {
+        provider.emptySteps = true
+        val health = DoorHealth(provider, settings, bound, inFront, io)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { while (provider.refreshes == 0) delay(10) }
+            health.refresh()
+            delay(200)
+        }
+        assertThat(provider.steps.value).isEmpty()
+        assertThat(settings.prefs.first().connected).isFalse()
+    }
+
     /** A save that failed is tried again on the next refresh, though the steps are unchanged. Fails if only a change in the steps retries it. */
     @Test
     fun aConnectionThatFailedToSaveIsSavedOnTheNextRefresh() = runTest {
