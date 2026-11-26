@@ -12,12 +12,14 @@ The open work, one number each; the details are in the sections below. Numbers n
 7. Sound pads played on Sonos.
 9. A real sleigh-bell recording for Christmas.
 10. Whether birthdays override a doorbell set to one sound.
+46. The review's power findings still to rule on (P3–P6, P8). See "November 2026 review" below.
+47. The review's security findings to rule on (the private report ranks them).
 
 **Bugs** (see "Bugs (2026-10-23)")
 14. Home slow to fill (2.2–2.9 s from a cold start).
 15. Accented letters garbled on the Music card.
 17. Not tried yet: "Use for new events" with real calendars, and a new Sonos playlist appearing.
-32. Culvery started while the tablet was on its lock screen (after an update) didn't pin once unlocked; a normal open asks to pin.
+32. Culvery started while the tablet was on its lock screen (after an update) didn't pin once unlocked; a normal open asks to pin. Seen again 2026-11-26: not pinned after each release install.
 33. The sample house's Music card says "Nothing playing" while a room plays.
 34. Settings that don't update: a screen that starts reading a setting at the moment it's being saved can miss the save until the next one (a known fault in DataStore 1.2.1). It could leave the Lights tab or the current mode out of date. One Lights test (`theTabShowsOnceABridgeIsPaired`) is still exposed to it.
 35. Calendar: Undo pressed in the instant a cancelled send finishes can leave the event at Google until the next restart (very narrow; only when the send is cancelled).
@@ -26,25 +28,28 @@ The open work, one number each; the details are in the sections below. Numbers n
 38. Tidy-up: one shared set of test certificates for Home Assistant and Hue (two copies today).
 39. Tidy-up: Undo's bookkeeping in the calendar is kept in several places at once; fold it into one.
 40. Opening Culvery from outside the home screen (seen with `am start` after a force-stop on the emulator) can leave the app that was open before in front; Home brings Culvery back. Culvery starts its home screen and closes the other copy, and that hand-over is older than Plans 19 and 20. Checked on the tablet 2026-11-19: a launcher-style open brings Culvery to the front, because Culvery isn't the home app there and the hand-over never runs; Settings' Open wasn't tried. See "Plan 23" below.
+45. Recipes: an amount followed by a bracketed alternative ("500g (1 lb) cherry tomatoes") isn't split into a name and an amount.
+49. The Reolink doorbell's small faults and tidy-ups. See "Left as they are" under "Plan 26" below.
 
 **To check on the tablet** (see "To check when the tablet is next plugged in")
 18. Taps that seemed lost on the emulator. Checked on the tablet 2026-11-19: none lost in 17 taps; Settings' Close wasn't tried (it needs a PIN). See "Plan 23" below.
 19. How long Home and the other screens take to fill. Timed on the tablet 2026-11-19: Home about 1.7 s after a restart, the Calendar tab about 0.6 s; the Settings pages weren't timed (they need a PIN). See "Plan 23" below.
+50. The Reolink doorbell, not yet seen: a press on the dark screen after hours idle, a Home Assistant restart with Culvery running, and whether the picture stays slow with the SD card in. See "Plan 26" below.
 
 **Feature ideas** (see "Feature ideas")
 21. A family slideshow.
 22. Other celebrations beyond birthdays.
 23. Voice control.
 24. Grouping Sonos rooms from the wall.
-25. Recipes into the shopping list.
 26. A status tab.
 27. A small rail redesign.
 28. Plugs in Holiday mode's lights.
 29. The thermostat as an everyday control.
 30. Narrowing the Home Assistant token's reach.
-31. Ring through Home Assistant.
 41. Reminders from a phone or Google (see "Plan 22 (Reminders) not in this build").
 43. A cupboard inventory, so a recipe can say what the house probably already has.
+44. A theme's playlist in place of Shuffle everything.
+48. The doorbell's video kept on the NAS, deleted after a set time (see "Plan 26" below).
 
 ## From Plan 1 (deferred)
 
@@ -1287,6 +1292,7 @@ Design `specs/2026-11-24-culvery-25-cooking-design.md`, plan `plans/2026-11-24-c
   - A Visitor entity disabled in Home Assistant leaves the found step unticked with no status line, retried every 60 s.
   - Each read fetches all of `/api/states` for three `device_class` values, and reads fire on every socket reopen and return to the front; trim to the doorbell's own entities and to "nothing found yet".
   - The two sockets clear each other's problem line; `DoorStep`'s three `opens` fields want one optional action; Ring's "can't fully read" rule still sits in `DoorHealth`; `RingProvider.refresh()` can overlap; `RingProviderTest` uses Robolectric's deprecated `addResolveInfoForIntent` (the user, 2026-11-26: leave it).
+- **After the SD card went in (2026-11-26):** the doorbell was switched off, given a card and switched back on before it went on the wall; press and movement still arrived. The picture then failed: Home Assistant answered 500 after about 10 s, twice, while the doorbell woke. **Changed (ee37436e):** the picture is asked for again 3 s after each failure until 60 s from the event; with that build the picture came, late. Whether the card causes the delay isn't proven. The 8 GB card first showed 1.21 GB (an old layout); erased whole on a Mac and formatted in the Reolink app, it shows 8 GB. A late picture logs the warning "No card for a ring: it repeats a ring already recorded"; it is the normal path and wants quietening.
 - **Deferred by the user:** video to the NAS with an auto-delete cycle; an SD card in the doorbell for now.
 
 ## To check when the tablet is next plugged in
