@@ -203,6 +203,8 @@
       val doorbell: StateFlow<ReolinkDoorbell?>
       /** True once a registry read has succeeded, whatever it found. */
       val looked: StateFlow<Boolean>
+      /** The doorbell's entities as the listening socket last reported them; empty before it has. Not for detecting a press. */
+      val latest: StateFlow<Map<String, EntityState?>>
       /** Read the registry again now. */
       fun refresh()
   }
@@ -213,7 +215,7 @@
 - [ ] **Step 1: `ModuleBoundariesTest`:** add `allowed(":provider:door-reolink", ":capability:door")`, `allowed(":provider:door-reolink", ":core:homeassistant")`, `banned(":capability:door", ":provider:door-reolink")`, `banned(":capability:door", ":core:homeassistant")`, `banned(":provider:door-reolink", ":provider:door-ring")`, `banned(":core:homeassistant", ":capability:door")`. (`:app` is allowed in Task 4.)
 - [ ] **Step 2: `ReolinkDoorbellTest`.** Fixture: the household's shape (entries for `binary_sensor.reolink_video_doorbell_visitor` tk `visitor`, `…_person` tk `person`, `…_pet` tk `pet`, `…_motion` no tk, `…_sleep_status` tk `sleep`, `camera.reolink_video_doorbell_snapshots_fluent` tk `snapshots_sub`, `sensor.reolink_video_doorbell_battery` no tk, a `switch` with category `config`, all platform `reolink`, one device id; plus a `tplink` switch), classes `motion` for motion, person and pet and `battery` for the battery. Cases: `theHouseholdsDoorbellIsFoundWhole`; `noReolinkIsNoDoorbell`; `aReolinkCameraWithNoVisitorIsNoDoorbell`; `twoDoorbellsGiveTheFirstByIdAndCountTwo`; `noSnapshotsCameraIsNoCamera` (a `camera` with tk `sub` only); `snapshotsClearIsUsedWhenFluentIsMissing`; `anotherDevicesEntitiesAreNotTaken`; `petIsNotMotion`; `toStringNamesNoEntity`.
 - [ ] **Step 3: `ReolinkEventsTest`.** `offOnOffIsOneRing`; `onThenOnIsOneRing`; `twoPressesAreTwoRings`; `unavailableToOnIsARing`; `aReopenShowingOffRecordsNothing`; `aReopenStillOnFromBeforeRecordsNothing`; `theFirstMessageShowingOnIsARing`; `personJoiningMotionIsOneMovement`; `movementAgainAfterBothAreOffIsASecond`; `aRingDuringMovementIsItsOwnEvent`; `aBatteryChangeAloneRecordsNothing`.
-- [ ] **Step 4: `ReolinkListenerTest`** (with `FakeHomeAssistantApi`, a real `HomeAssistant`, a recording `DoorEventSink`, a test clock). `aPressPostsARingAtOnceThenItsPicture` (two posts, same key and `whenMillis`, the second with a snapshot); `aPressInTheDarkIsHeard` (lit false); `movementPostsMotionWithAPicture`; `aPictureOfTheWrongTypeLeavesTheRingAlone` (one post); `aFirstFailureIsTriedOnceMore`; `twoFailuresStop` (two `picture` calls, one post); `nothingIsAskedAfterAMinute` (first try returns after 61 s of virtual time: no second call); `noCameraAsksForNoPicture`; `noEventAsksForNoPicture` (socket messages with everything `off`: no `picture` call, no `state` or `states` call beyond the finding read); `theRegistryIsReadAgainWhenTheSocketOpens`; `aFailedRegistryReadIsRetriedWithBackoff`; `aLaterFailedReadKeepsTheDoorbell`; `aRefusedTokenStopsEverything` (no `registry`, `picture` or follow after it); `unlinkingForgetsTheDoorbell`; `lastHeardIsToldForEachEvent`.
+- [ ] **Step 4: `ReolinkListenerTest`** (with `FakeHomeAssistantApi`, a real `HomeAssistant`, a recording `DoorEventSink`, a test clock). `aPressPostsARingAtOnceThenItsPicture` (two posts, same key and `whenMillis`, the second with a snapshot); `aPressInTheDarkIsHeard` (lit false); `movementPostsMotionWithAPicture`; `aPictureOfTheWrongTypeLeavesTheRingAlone` (one post); `aFirstFailureIsTriedOnceMore`; `twoFailuresStop` (two `picture` calls, one post); `nothingIsAskedAfterAMinute` (first try returns after 61 s of virtual time: no second call); `noCameraAsksForNoPicture`; `noEventAsksForNoPicture` (socket messages with everything `off`: no `picture` call, no `state` or `states` call beyond the finding read); `theRegistryIsReadAgainWhenTheSocketOpens`; `aFailedRegistryReadIsRetriedWithBackoff`; `aLaterFailedReadKeepsTheDoorbell`; `aRefusedTokenStopsEverything` (no `registry`, `picture` or follow after it); `unlinkingForgetsTheDoorbell`; `lastHeardIsToldForEachEvent`; `latestHoldsWhatTheSocketLastSaid`.
 - [ ] **Step 5: Run; they fail.** `./gradlew :provider:door-reolink:testDebugUnitTest :build-logic:convention:test`
 - [ ] **Step 6: Implement** the three files. `ReolinkListener.start()` launches: the finding loop (ruling 7), and `ha.listen(doorbell.map { it?.followed.orEmpty() })` collected into `ReolinkEvents` then the sink.
 - [ ] **Step 7: Run the test gate.** Green.
@@ -230,7 +232,7 @@
 - Test: `ReolinkProviderTest.kt`, `ReolinkWordsTest.kt`, `SampleDoorbellSourceTest.kt`
 
 **Interfaces:**
-- Consumes: `ReolinkListener.doorbell`, `.looked`, `.refresh()` (Task 3); `HomeAssistant.link`, `.problem`, `.entities` (for the battery and Visitor's availability only: both are followed, so the socket keeps them current); `problemLine`, `NOT_LINKED` (`core/homeassistant`); `DoorProvider`, `DoorStep` (Task 1).
+- Consumes: `ReolinkListener.doorbell`, `.looked`, `.refresh()` (Task 3); `ReolinkListener.latest` (for the battery and Visitor's availability: the listening socket does not feed `HomeAssistant.entities`); `HomeAssistant.link`, `.problem`; `problemLine`, `NOT_LINKED` (`core/homeassistant`); `DoorProvider`, `DoorStep` (Task 1).
 - Produces:
   ```kotlin
   const val REOLINK_PROVIDER_ID = "door.reolink"
