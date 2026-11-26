@@ -40,11 +40,11 @@
 
 1. **The provider's `status` is the whole status line,** a step come undone included, in the provider's own order (Ring: access before app, though the page lists app first). The Door feature adds only the unrecognised-run line.
 2. **Ring's app and notification words move to `provider/door-ring`** (`appStep`, `ACCESS_STEP`, `ACCESS_STEP_LINE`, `OPEN_NOTIFICATION_ACCESS`, `NOTIFICATION_ACCESS_MISSING`, `accessOff`, `appMissing`, `checkNotifications`, `CAPTURE_LINE`). `cantFullyRead`, `NOTICE_FROM_RING` and the unrecognised-run rule stay in the Door feature, applied only when the provider `readsNotifications`.
-3. **One socket.** In the dark it follows the always-followed ids only; lit, those and the watched ids. No always-followed ids and dark: no socket, as today.
+3. **A socket of its own for the listened ids** (changed after Task 2's review: one shared socket reopened on every lit change and every screen opening, and a millisecond press landing in the reopen was lost). The listening socket is open whenever a link is saved, the token isn't refused and there are listened ids, whatever the screen shows, and reopens only when those ids or the link change. The watched socket is as it was before this plan: lit only, watched ids only, and `liveSince` is its alone.
 4. **Each socket message is handed over whole** (`Heard`: the followed entities as that message left them). The provider compares consecutive messages; `HomeAssistant.entities` is never used to detect a press.
 5. **Notice keys:** `reolink.ring` and `reolink.motion`; `whenMillis` is the event's own time, so the picture's re-post merges into its event (`DoorStore.sameNotice`).
 6. **Matching, to be confirmed on the tablet (Task 5):** platform `reolink`; the press is the `binary_sensor` with translation key `visitor`; person is the same device's `binary_sensor` with key `person`; motion is the same device's `binary_sensor` with no translation key whose `device_class` is `motion`; the picture is the same device's `camera` with key `snapshots_sub`, else `snapshots_main`; the battery is the same device's `sensor` whose `device_class` is `battery`. `device_class` comes from the entity's state, the rest from the registry. All of it lives in one pure function so Task 5 can correct it from the real rows.
-7. **The registry is read** when a link is first seen, each time the socket opens, and on `refresh()`. A read that fails is retried with the house backoff until one succeeds; a read that succeeds keeps its answer through later failures.
+7. **The registry is read** when a link is first seen, each time the listening socket opens (`Heard.opened`), and on `refresh()`. A read that fails is retried with the house backoff until one succeeds; a read that succeeds keeps its answer through later failures.
 8. **The debug sample** is a debug-only broadcast receiver in `provider/door-reolink` (`src/debug`), and in debug with no Home Assistant link both steps count as done so the emulator shows the tab. Release has neither; a source test asserts it, as `FakeRingsSourceTest` does.
 
 ## Review Focus
@@ -148,13 +148,13 @@
   /** A camera entity's picture now; null when Home Assistant has none to give. */
   suspend fun picture(entityId: String, timeoutMs: Long): ByteArray?
   ```
-- The socket's ids: lit → watched ∪ always; dark → always; empty → no socket. `HaCapture.keep` is the same set, so a debug capture shows the doorbell's messages. `liveSince` and `problem` keep their meaning.
+- Two sockets (ruling 3). The watched socket is unchanged: lit, watched ids, `liveSince`. The listening socket follows the listened ids while a link is saved and the token isn't refused; it reopens with the house backoff, records a link problem as the watched socket does and clears it when a message arrives. `HaCapture.keep` is watched ∪ listened, so a debug capture shows the doorbell's messages.
 - `listen` delivers through an unbounded channel fed from the socket's collector; `Heard.states` is the message's map restricted to the always ids. A message with none of them present still delivers (they are then null).
 - `FakeHomeAssistantApi`: `pictures: MutableMap<String, ByteArray?>`, `pictureProblem: HaProblem?`, each call recorded as `"picture <id>"`.
 
 - [ ] **Step 1: Client tests** (`HomeAssistantClientTest`, with its MockWebServer): `aPictureComesBackAsItsBytes` (JPEG header, 3 bytes); `aPngIsAPicture`; `htmlIsNoPicture`; `aPictureOverFourMegabytesIsNoPicture`; `aMissingCameraIsNoPicture` (404); `aPictureCarriesTheToken`; `aRefusedTokenOnAPictureIsTokenRefused` (401); `aSlowPictureWaitsItsOwnTimeout` (server delays 6 s, `timeoutMs = 10_000`, succeeds; the 5 s command timeout must not cut it); `aPictureGoesThroughThePinnedClient`.
 - [ ] **Step 2: Capture test** (`HaCaptureTest`): a picture call logs nothing to `HaCapture`.
-- [ ] **Step 3: `HomeAssistantTest`:** `theSocketStaysOpenInTheDarkForListenedIds` (lit false, `listen(flowOf(setOf("binary_sensor.v")))` collected: `api.follows` is `[{binary_sensor.v}]`); `litFollowsTheListenedAndTheWatched`; `darkWithNothingListenedOpensNoSocket`; `everyMessageIsHeardInOrderBySlowCollector` (emit `on` then `off` for the id with no yield between, collector delays 100 ms per item: it receives two `Heard`, `on` then `off`); `theFirstMessageAfterOpeningIsMarkedOpened` (and again after `dropSocket`); `aRefusedTokenClosesTheListenedSocketUntilACheck`; `aPictureIsRefusedLocallyAfterARefusedToken` (no `picture` call recorded); `aFailedPictureWhileTheSocketIsLiveIsNotTheLinksProblem`; `stoppingListeningClosesTheDarkSocket`.
+- [ ] **Step 3: `HomeAssistantTest`:** `theSocketStaysOpenInTheDarkForListenedIds` (lit false, `listen(flowOf(setOf("binary_sensor.v")))` collected: `api.follows` is `[{binary_sensor.v}]`); `lightingTheScreenLeavesTheListeningSocketOpen` (a watcher present, lit false → true → false: the listening follow is opened once and never cancelled); `aScreenOpeningLeavesTheListeningSocketOpen`; `liveSinceIsTheWatchedSocketsAlone` (dark, listening live: `liveSince` null); `darkWithNothingListenedOpensNoSocket`; `everyMessageIsHeardInOrderBySlowCollector` (emit `on` then `off` for the id with no yield between, collector delays 100 ms per item: it receives two `Heard`, `on` then `off`); `theFirstMessageAfterOpeningIsMarkedOpened` (and again after `dropSocket`); `aRefusedTokenClosesTheListenedSocketUntilACheck`; `aPictureIsRefusedLocallyAfterARefusedToken` (no `picture` call recorded); `aFailedPictureWhileTheSocketIsLiveIsNotTheLinksProblem`; `stoppingListeningClosesTheDarkSocket`.
 - [ ] **Step 4: Run; they fail.** `./gradlew :core:homeassistant:testDebugUnitTest`
 - [ ] **Step 5: Implement** `picture` in the client and the fake, `Heard`, `listen` and `picture` in `HomeAssistant`.
 - [ ] **Step 6: Run the test gate.** Green; the plugs', hoover's and heating's tests unchanged.
@@ -171,7 +171,7 @@
 - Test: `provider/door-reolink/src/test/…/ReolinkDoorbellTest.kt`, `ReolinkEventsTest.kt`, `ReolinkListenerTest.kt`, `src/test/resources/robolectric.properties` (copy the plugs provider's)
 
 **Interfaces:**
-- Consumes: `HomeAssistant.listen`, `.picture`, `.registry()`, `.states()`, `.link`, `.liveSince` (Task 2); `DoorEventSink`, `DoorNotice`, `DoorKind`, `BitmapSnapshot` (existing).
+- Consumes: `HomeAssistant.listen`, `.picture`, `.registry()`, `.states()`, `.link` (Task 2); `DoorEventSink`, `DoorNotice`, `DoorKind`, `BitmapSnapshot` (existing).
 - Produces:
   ```kotlin
   /** The doorbell's entities in Home Assistant; toString says which are present, never an id. */
