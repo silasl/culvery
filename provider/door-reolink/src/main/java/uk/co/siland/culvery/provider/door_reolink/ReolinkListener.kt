@@ -158,11 +158,12 @@ internal class ReolinkListener @Inject constructor(
         bell.camera?.let { camera -> scope.launch { fetchPicture(camera, notice) } }
     }
 
-    /** The event's picture: one more try after a failure or nothing, none after [PICTURE_GIVE_UP_MS], posted again under the same key and time. */
+    /** The event's picture: tried again after a failure or nothing until [PICTURE_GIVE_UP_MS] has passed (a waking doorbell fails several times), posted again under the same key and time. */
     private suspend fun fetchPicture(camera: String, notice: DoorNotice) {
         var failure: Exception? = null
-        for (tries in 1..2) {
-            if (tries == 2) delay(PICTURE_RETRY_AFTER_MS)
+        var tries = 0
+        while (true) {
+            if (tries++ > 0) delay(PICTURE_RETRY_AFTER_MS)
             if (clock.nowMillis() - notice.atMillis >= PICTURE_GIVE_UP_MS) break
             failure = null
             val bitmap = attempt({ ha.picture(camera, PICTURE_WAIT_MS)?.let(::decodeBounded) }) {

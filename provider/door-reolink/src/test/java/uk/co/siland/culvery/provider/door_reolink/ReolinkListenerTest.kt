@@ -246,15 +246,32 @@ class ReolinkListenerTest {
         assertThat(pictureCalls).isEqualTo(1)
     }
 
+    // Each try fails after 10 s, as Home Assistant does while the doorbell wakes; the clock also covers the pause that follows.
+    private fun waking(picturedFrom: Int) = Scripted(api) { call ->
+        delay(10_000)
+        now += 10_000 + PICTURE_RETRY_AFTER_MS
+        if (call >= picturedFrom) picture() else throw HomeAssistantException(HaProblem.UNREACHABLE)
+    }
+
     @Test
-    fun twoFailuresStop() = runTest {
-        api.pictureProblem = HaProblem.UNREACHABLE
-        listener()
+    fun failuresAreTriedAgainUntilAMinuteHasPassed() = runTest {
+        listener(waking(picturedFrom = Int.MAX_VALUE))
         say()
         say("on")
         after(120_000)
-        assertThat(pictureCalls).isEqualTo(2)
+        assertThat(pictureCalls).isEqualTo(5)
         assertThat(sink.posts).hasSize(1)
+    }
+
+    @Test
+    fun aPictureOnTheFourthTryIsShown() = runTest {
+        listener(waking(picturedFrom = 4))
+        say()
+        say("on")
+        after(120_000)
+        assertThat(pictureCalls).isEqualTo(4)
+        assertThat(sink.posts).hasSize(2)
+        assertThat(sink.posts[1].snapshot).isInstanceOf(BitmapSnapshot::class.java)
     }
 
     @Test

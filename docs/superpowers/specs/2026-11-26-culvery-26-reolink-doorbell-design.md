@@ -105,7 +105,7 @@ Nothing new keeps the app alive in the dark, and no service or permission is add
 
 ### 5.4 The picture
 - At each ring and each movement event, one request to Home Assistant for the camera entity's current picture (`GET /api/camera_proxy/<entity>`), with the link's token and pin as every other call.
-- It waits up to 30 s (a sleeping doorbell takes 10–30 s to wake, by Home Assistant's notes; after a press it is already awake). One more try if it fails, and nothing after 60 s from the event. **(my call)**
+- It waits up to 30 s (a sleeping doorbell takes 10–30 s to wake, by Home Assistant's notes; after a press it is already awake). It tries again 3 s after each failure, and nothing after 60 s from the event. **(my call; changed 2026-11-26: on the real doorbell Home Assistant answers 500 after about 10 s while it wakes, and two tries lost pictures)**
 - JPEG or PNG up to 4 MB; anything else is no picture.
 - It is scaled and kept as Ring's pictures are (640 px, `files/door/`), and joins the event already recorded (the store merges within two minutes).
 - The picture is never written to the log or the debug capture.
