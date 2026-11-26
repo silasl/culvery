@@ -752,6 +752,19 @@ class HomeAssistantTest {
         assertThat(ha.problem.value).isNull()
     }
 
+    /** Fails if a picture that times out in the dark, with only the listening socket live, puts up a line nothing would clear. */
+    @Test
+    fun aFailedPictureWhileOnlyTheListeningSocketIsLiveIsNotTheLinksProblem() = runTest {
+        lit.value = false
+        val ha = ha()
+        listening(ha)
+        api.socket.emit(mapOf(door to press("off")))
+        runCurrent()
+        api.pictureProblem = HaProblem.UNREACHABLE
+        assertThat(refusal { ha.picture("camera.door", 5_000) }).isEqualTo(HaProblem.UNREACHABLE)
+        assertThat(ha.problem.value).isNull()
+    }
+
     /** Fails if a picture isn't the API's bytes, or a camera with none isn't null. */
     @Test
     fun aPictureIsReadThroughTheLink() = runTest {

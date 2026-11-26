@@ -45,7 +45,7 @@ private const val TAG = "HomeAssistant"
 /** The problems that are the link's, not one device's or Check's. */
 private val LINK_PROBLEMS = setOf(HaProblem.UNREACHABLE, HaProblem.OFFLINE, HaProblem.TOKEN_REFUSED, HaProblem.BLOCKED, HaProblem.CERTIFICATE_CHANGED)
 
-/** A REST call that met these while the socket is live is a busy NAS, not a lost one: the socket's ping would know. */
+/** A REST call that met these while a socket is live is a busy NAS, not a lost one: the socket's ping would know. */
 private val PASSING_PROBLEMS = setOf(HaProblem.UNREACHABLE, HaProblem.OFFLINE)
 
 private class SocketEnded : Exception("The Home Assistant socket ended")
@@ -104,6 +104,10 @@ class HomeAssistant(
 
     /** What the open socket has reported since it opened; empty while none is. Guarded by [lock]. */
     private var liveIds: Set<String> = emptySet()
+
+    /** Whether the listening socket has delivered a message since it last opened. Guarded by [lock]. */
+    private var listenLive = false
+
     private val _liveSince = MutableStateFlow<Long?>(null)
 
     /** When the open socket reported its first event; null while no socket is live (12 §6). */
@@ -317,14 +321,21 @@ class HomeAssistant(
     }
 
     /** The listening socket: every message goes to [listen]'s collector as it came. */
-    private suspend fun listening(follow: Follow) = socket(follow) {}.collect { (states, opened) ->
-        synchronized(lock) {
-            if (follow.link == _link.value) {
-                cleared()
-                heard?.trySend(Heard(follow.ids.associateWith { states[it] }, opened))
+    private suspend fun listening(follow: Follow) = try {
+        socket(follow, ::listenClosed).collect { (states, opened) ->
+            synchronized(lock) {
+                if (follow.link == _link.value) {
+                    listenLive = true
+                    cleared()
+                    heard?.trySend(Heard(follow.ids.associateWith { states[it] }, opened))
+                }
             }
         }
+    } finally {
+        listenClosed()
     }
+
+    private fun listenClosed() = synchronized(lock) { listenLive = false }
 
     private fun socketClosed() = synchronized(lock) {
         liveIds = emptySet()
@@ -345,7 +356,7 @@ class HomeAssistant(
     }
 
     private fun record(link: HomeAssistantLink, problem: HaProblem, fromRest: Boolean = false) = synchronized(lock) {
-        val passing = fromRest && liveIds.isNotEmpty() && problem in PASSING_PROBLEMS
+        val passing = fromRest && (liveIds.isNotEmpty() || listenLive) && problem in PASSING_PROBLEMS
         if (link == _link.value && !passing) failed(problem)
     }
 
