@@ -126,9 +126,12 @@ internal class ReolinkListener @Inject constructor(
         }
             .retryWithBackoff { e -> Log.w(TAG, "registry failed (${e::class.simpleName})") }
             .first()
-        _doorbell.value = findDoorbell(entries, classes)
+        val found = findDoorbell(entries, classes)
+        _doorbell.value = found
         _looked.value = true
-        Log.d(TAG, "doorbells found: ${doorbellCount(entries)}")
+        Log.d(TAG, "doorbells found: ${doorbellCount(entries)}, parts: $found")
+        // Debug builds only: the integration's row kinds, never an id, to correct the matching from.
+        if (found?.camera == null) Log.d(TAG, "reolink rows: ${rowKinds(entries)}")
     }
 
     private suspend fun deviceClasses(entries: List<RegistryEntry>): Map<String, String> {

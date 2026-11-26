@@ -48,3 +48,7 @@ internal fun findDoorbell(entries: List<RegistryEntry>, classes: Map<String, Str
 
 /** How many Reolink doorbells [entries] hold, for the log. */
 internal fun doorbellCount(entries: List<RegistryEntry>): Int = visitors(entries).size
+
+/** Each kind of Reolink row as `domain:translation key`, once; the integration's constants, never the household's ids. */
+internal fun rowKinds(entries: List<RegistryEntry>): List<String> =
+    entries.filter { it.platform == PLATFORM }.map { "${it.domain}:${it.translationKey}" }.distinct().sorted()
